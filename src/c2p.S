@@ -21,7 +21,7 @@ c2p_rows:movem.l %d2-%d7/%a2-%a6,-(%sp)
 	move.l	%d0,-(%sp)
 	moveq	#8,%d0
 	move.l	%d0,-(%sp)
-	lea	32*4(%a1),%a1
+	lea	80*4(%a1),%a1
 	move.l	#0x0f0f0f0f,%d7
 	.balignw 4,0x4e71
 1:	movem.l	(%a0)+,%d0-%d3/%a2-%a5		| a..h
@@ -91,26 +91,26 @@ c2p_rows:movem.l %d2-%d7/%a2-%a6,-(%sp)
 	move.l	#0x55555555,%d5
 	MERGE	%d0,%d2,1,%d5
 	MERGE	%d1,%d3,1,%d5
-	move.l	%d0,1*32(%a1)			| planos 5 y 4
-	move.l	%d2,0*32(%a1)
+	move.l	%d0,1*80(%a1)			| planos 5 y 4
+	move.l	%d2,0*80(%a1)
 	move.l	%a2,%d0
 	move.l	%a4,%d2
 	MERGE	%d0,%d2,1,%d5
-	move.l	%d0,3*32(%a1)			| 7 y 6
-	move.l	%d2,2*32(%a1)
+	move.l	%d0,3*80(%a1)			| 7 y 6
+	move.l	%d2,2*80(%a1)
 	move.l	%a3,%d0
 	move.l	%a5,%d2
 	MERGE	%d0,%d2,1,%d5
-	move.l	%d0,-1*32(%a1)			| 3 y 2
-	move.l	%d2,-2*32(%a1)
-	move.l	%d1,-3*32(%a1)			| 1 y 0
-	move.l	%d3,-4*32(%a1)
+	move.l	%d0,-1*80(%a1)			| 3 y 2
+	move.l	%d2,-2*80(%a1)
+	move.l	%d1,-3*80(%a1)			| 1 y 0
+	move.l	%d3,-4*80(%a1)
 	addq.l	#4,%a1
 	subq.l	#1,(%sp)
 	bne	1b
 	moveq	#8,%d0
 	move.l	%d0,(%sp)
-	lea	256-32(%a1),%a1
+	lea	640-32(%a1),%a1
 	subq.l	#8,4(%sp)
 	bne	1b
 	addq.l	#8,%sp

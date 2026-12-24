@@ -48,7 +48,8 @@ class Core:
         return 0
     def load(s,path):
         s.buf=open(path,'rb').read();s.cbuf=C.create_string_buffer(s.buf,len(s.buf));g=GI(path.encode(),C.cast(s.cbuf,C.c_void_p),len(s.buf),None)
-        return s.l.retro_load_game(C.byref(g))
+        o=os.dup(1);n=os.open('/dev/null',os.O_WRONLY);os.dup2(n,1);os.close(n);r=s.l.retro_load_game(C.byref(g))
+        s.o1=o;return r
     def run(s):s.l.retro_run()
     def mem(s,n,sz,off=0):return C.string_at(s.base+s.sy[n]+off,sz)
     def poke(s,n,data,off=0):C.memmove(s.base+s.sy[n]+off,data,len(data))

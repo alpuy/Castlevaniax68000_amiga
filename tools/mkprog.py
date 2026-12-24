@@ -24,7 +24,7 @@ def build(drax,hwlist,sym,hooks=True):
     P=lambda a:struct.unpack_from('>I',img,a)[0]
     def L(a,v): struct.pack_into('>I',img,a,v); rel.add(a)
     for a,v in hwlist:
-        assert P(a)==v and a not in rel,(hex(a),hex(v),hex(P(a))); L(a,hw(v))
+        assert P(a)==v and a not in rel,(hex(a),hex(v),hex(P(a))); L(a,M['S_TV']+0x80000 if v==0xe80000 and a==0x23b86 else hw(v))   # ahi es el final de la VRAM de texto
     # tabla IOCS y vectores
     n=0
     for a in range(0,text-6,2):
@@ -43,6 +43,12 @@ def build(drax,hwlist,sym,hooks=True):
     for a in(0x17a8,0x17d6,0x182c,0x1f78c,0x1f798): W(a,0x4e71,0x4e71)       # el tic del juego corre entero al nivel 1
     J(0x122,'h_idle')
     for a,s in((0x43694,'h_txt0'),(0x436d8,'h_txt4'),(0x20c7a,'h_txtscr')): J(a,s,0x4ef9)
+    # escrituras en la VRAM grafica: apuntan las celdas cambiadas
+    for a,s,w in((0x2860e,'g_cell',0x3200),(0x28af4,'g_cell8',0x0280),(0x1800e,'g_clr',0x7000),(0x3e86e,'g_rot',0x2800),(0x3ec88,'g_rot64',0x2800),(0x3eb88,'g_rotc',0x3805),(0x1a3a8,'g_col',0xec80),
+        (0x38d2,'g_38d2',0x22c0),(0x4376a,'g_all0',0x41f9),(0x43788,'g_all0',0x41f9),(0x437a6,'g_all1',0x41f9),(0x60a0,'g_snow0',0x08b6),(0x60c0,'g_snow1',0x08f6)):
+        assert struct.unpack_from('>H',img,a)[0]==w,(hex(a),hex(struct.unpack_from('>H',img,a)[0])); J(a,s)
+    W(0x18112,0x4e45,0x4e71); W(0x1a8fe,0x4e46)
+    for a in range(0x1a92e,0x1a96c,20): assert struct.unpack_from('>H',img,a)[0]==0x34b2; W(a,0x4e47,0x4e71)
     return img,sorted(rel)
 def lista():
     """genera src/hwlist.txt: posiciones de DRA.X con direcciones de hardware (solo para desarrollo; usa el analisis del port de Mega Drive)"""

@@ -38,8 +38,8 @@ class Amiga(Core):
         for f in range(4000):
             s.want=False;s.run()
             if s.l_(0x1ffff4)==0x52454459:break
-        else:raise SystemExit('no arranca')
-        from ctypes import c_void_p
+        else:sys.stderr.write('no arranca');os._exit(1)
+        C.CDLL(None).fflush(None);os.dup2(s.o1,1);os.close(s.o1)
         fm=[k for k in s.sy if 'fastmem' in k.lower()]
         for k in('fastmem_bank','fastmem_nojit_bank'):
             if k in s.sy: 

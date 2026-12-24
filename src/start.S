@@ -40,6 +40,9 @@ machine:.long	0				| +8: opciones
 	move.l	#trapz,0x88(%a0)
 	move.l	#trapz,0x8c(%a0)
 	move.l	#trapz,0x90(%a0)
+	move.l	#t_copy,0x94(%a0)
+	move.l	#t_dot,0x98(%a0)
+	move.l	#t_undot,0x9c(%a0)
 	move.l	#trap15,0xbc(%a0)
 	movec	%a0,%vbr
 	move.l	#0x3111,%d0			| 68030: caches y rafagas; el 68020 ignora los bits de mas
@@ -113,7 +116,9 @@ trap0:	movem.l	%d0-%d2/%a0-%a2,-(%sp)
 
 | ---- ganchos del juego ----
 	.globl	h_vwait,h_idle,h_txt0,h_txt4,h_txtscr,sync_i
-h_vwait:not.b	vwt				| una de cada dos lecturas espera al siguiente tic: el juego busca los dos flancos
+h_vwait:tst.b	nowait				| pruebas: sin esperas
+	bne.s	3f
+	not.b	vwt				| una de cada dos lecturas espera al siguiente tic: el juego busca los dos flancos
 	beq.s	1f
 	tst.b	vwt				| Z=0
 	rts
@@ -123,6 +128,8 @@ h_vwait:not.b	vwt				| una de cada dos lecturas espera al siguiente tic: el jueg
 	beq.s	2b
 	move.l	(%sp)+,%d0
 	tst.b	vwt				| Z=1
+	rts
+3:	not.b	vwt
 	rts
 h_idle:	movem.l	%d0-%d7/%a0-%a6,-(%sp)		| el bucle principal del juego no tiene nada que hacer: toca dibujar
 	move.w	#0x2100,%sr
@@ -165,10 +172,6 @@ int2:	movem.l	%d0-%d1/%a0-%a1,-(%sp)
 	jsr	ports_int
 	movem.l	(%sp)+,%d0-%d1/%a0-%a1
 	rte
-int3:	movem.l	%d0-%d1/%a0-%a1,-(%sp)
-	jsr	vblank_int
-	movem.l	(%sp)+,%d0-%d1/%a0-%a1
-	rte
 int4:	movem.l	%d0-%d1/%a0-%a1,-(%sp)
 	jsr	audio_int
 	movem.l	(%sp)+,%d0-%d1/%a0-%a1
@@ -193,9 +196,10 @@ crash:	move.w	#0x2700,%sr
 	move.w	#0x00f,0xdff180
 	bra.s	1b
 	.data
-	.globl	vwt,lock
+	.globl	vwt,lock,nowait
 lock:	.word	0
 vwt:	.byte	0
+nowait:	.byte	0
 	.bss
 	.globl	crashregs,crashpc,crashvec,ticks
 	.align	4

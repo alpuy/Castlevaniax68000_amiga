@@ -24,7 +24,8 @@ u8 pdirty[256]; static u8 blend[65536];
 struct col { u16 r,g; };                        /* nibbles altos y bajos */
 static inline u32 mix(u32 a,u32 b){ return (((a>>11)+(b>>11))>>1)<<11|(((a>>6&31)+(b>>6&31))>>1)<<6|(((a>>1&31)+(b>>1&31))>>1)<<1; }
 static void setpen(u32 p,u16 c){ if(pcol[p]!=c){ pcol[p]=c; for(u32 i=0;i<3;i++); pdirty[p]=7; } }
-static void pen_reset(void){ npen=0; overflow=0; lastreset=frames; for(u32 i=0;i<512;i++)pen[i]=0; for(u32 i=0;i<16384;i++)((u32*)blend)[i]=0;
+void e1_flush(void); static void ls1_change(u32,u16);
+static void pen_reset(void){ e1_flush(); npen=0; overflow=0; lastreset=frames; for(u32 i=0;i<512;i++)pen[i]=0; for(u32 i=0;i<16384;i++)((u32*)blend)[i]=0;
     lg[0]=ls[0]=0; for(u32 i=0;i<256;i++){ if(i)lg[i]=255; ls[i]=palc[256+i]?255:0; } ls[0]=palc[256]?255:0; }
 static u32 newpen(u16 c,u16 own){
     if(npen<254){ u32 p=++npen; powner[p]=own; setpen(p,c); pdirty[p]=7; return p; }
@@ -38,7 +39,7 @@ static void pal_update(void){
     if(overflow&&frames-lastreset>30){ pen_reset(); }
     for(u32 i=0;i<256;i++){ u32 v=a[i]; if(i>=128&&i<136)v=((u32*)t0)[i-128]; if(v==b[i])continue; b[i]=v; ch=1;
         for(u32 j=i*2;j<i*2+2;j++){ u16 c=last[j]; if(palc[j]==c)continue; palc[j]=c; if(pen[j]&&powner[pen[j]]==j)setpen(pen[j],c); else if(pen[j])pen[j]=0;
-            if(j>=256)ls[j-256]=c?pen[j]?pen[j]:255:0; else if(j&&!pen[j])lg[j]=255; } }
+            if(j>=256)ls1_change(j-256,c); if(j>=256)ls[j-256]=c?pen[j]?pen[j]:255:0; else if(j&&!pen[j])lg[j]=255; } }
     if(ch)for(u32 p=1;p<=npen;p++)if(powner[p]==0x200)setpen(p,mix(pcol[pa[p]],pb[p]?pcol[pb[p]]:0)); }
 
 /* ---- plano de sprites y fondos (1 byte por punto) ---- */
@@ -66,13 +67,13 @@ static void sprites(u32 pr,u32 y0,u32 y1){
                 if(x+x0>=0&&x+x0<=248){ u8*e=d+x0; if(c&0x4000)for(u32 i=0;i<8;i++,v>>=4){ if(v&15)e[i]=hi|(v&15); } else for(s32 i=7;i>=0;i--,v>>=4)if(v&15)e[i]=hi|(v&15); }
                 else if(c&0x4000){ for(u32 i=0;i<8;i++,v>>=4)if(v&15&&(u32)(x+x0+i)<256)d[x0+i]=hi|(v&15); }
                 else for(s32 i=7;i>=0;i--,v>>=4)if(v&15&&(u32)(x+x0+i)<256)d[x0+i]=hi|(v&15); } } } }
-static void splane(void){
+static void splane(u32 ymax){
     for(u32 y=0;y<256;y++)if(rowused[y]){ rowused[y]=0; u32*p=(u32*)(sp+y*256); for(u32 i=0;i<16;i++){*p++=0;*p++=0;*p++=0;*p++=0;} }
     for(u32 i=0;i<nsg;){ struct seg*s=&sg[i]; u32 on=s->r2&0x40&&s->bc&0x200,j=i+1;
         while(j<nsg&&(sg[j].r2&0x40&&sg[j].bc&0x200)==on&&(!on||(sg[j].bc==s->bc)))j++;
-        u32 y0=s->y,y1=j<nsg?sg[j].y:256;
-        if(on){ sprites(1,y0,y1); if(s->bc&8)for(u32 k=i;k<j;k++)for(u32 y=sg[k].y,e=k+1<nsg?sg[k+1].y:256;y<e;y++)bgline(sp+y*256,y,1,&sg[k]);
-            sprites(2,y0,y1); if(s->bc&1)for(u32 k=i;k<j;k++)for(u32 y=sg[k].y,e=k+1<nsg?sg[k+1].y:256;y<e;y++)bgline(sp+y*256,y,0,&sg[k]);
+        u32 y0=s->y,y1=j<nsg?sg[j].y:256; if(y0>=ymax)break; if(y1>ymax)y1=ymax;
+        if(on){ sprites(1,y0,y1); if(s->bc&8)for(u32 k=i;k<j;k++)for(u32 y=sg[k].y,e=k+1<nsg?sg[k+1].y:256;y<e&&y<ymax;y++)bgline(sp+y*256,y,1,&sg[k]);
+            sprites(2,y0,y1); if(s->bc&1)for(u32 k=i;k<j;k++)for(u32 y=sg[k].y,e=k+1<nsg?sg[k+1].y:256;y<e&&y<ymax;y++)bgline(sp+y*256,y,0,&sg[k]);
             sprites(3,y0,y1); }
         i=j; } }
 
@@ -121,18 +122,20 @@ static u32 fixline(const struct seg*s,u32 y){     /* da pluma a los indices nuev
     return 0; }
 
 /* ---- pantalla: tres imagenes; la lista del copper de cada una se rehace al dibujarla ---- */
-#define PIC(i) (chipbase+(i)*0x10000)
-#define COP(i) (chipbase+0x30000+(i)*0x1000)
-static u32 back; static volatile s32 ready=-1; static volatile u32 front; volatile u32 vbls,shownn;
+#define PIC(i) ((u8*)chipbase+(i)*0x32000)     /* 640x320, 8 planos entrelazados */
+#define HUD(i) ((u8*)chipbase+0x96000+(i)*0x5000)       /* 32 lineas del marcador, mismo paso; la imagen empieza en el byte 4 */
+#define COP(i) (chipbase+0xa5000+(i)*0x1000)
+static u32 back; volatile s32 ready=-1; static u32 vx,vy;       /* vx,vy: punto del mapa que cae en la esquina de la imagen (linea 32) */ static volatile u32 front; volatile u32 vbls,shownn;
 static struct { u8 p; u16 hi,lo; } pch[3][256]; static volatile u16 npch[3];
 static u16*cp;
 static void CM(u32 r,u32 v){ *cp++=r;*cp++=v; }
 static void rgb(u16 c,u16*hi,u16*lo){ u32 i=c&1,r=(c>>5&62)|i,g=(c>>10&62)|i,b=(c&62)|i; r=r<<2|r>>4;g=g<<2|g>>4;b=b<<2|b>>4; *hi=(r>>4)<<8|(g&0xf0)|b>>4; *lo=(r&15)<<8|(g&15)<<4|(b&15); }
-static void copbegin(u32 i){
-    cp=(u16*)COP(i); CM(0x1fc,3);CM(0x106,0x0c40);CM(0x10c,0x0011);CM(0x102,0x8800);CM(0x104,0x0224);
-    CM(0x8e,TOP<<8|0xa1);CM(0x90,((TOP+256)&255)<<8|0xa1);CM(0x1e4,0x2100);CM(0x92,0x38);CM(0x94,0xb8);CM(0x108,216);CM(0x10a,216);
-    for(u32 p=0;p<8;p++){ u32 a=PIC(i)+p*32; CM(0xe0+p*4,a>>16);CM(0xe2+p*4,a); }
-    CM(0x100,0x0211); }
+static void copptr(u32 a,u32 con1){ for(u32 p=0;p<8;p++,a+=80){ CM(0xe0+p*4,a>>16); CM(0xe2+p*4,a); if(p==4&&con1)CM(0x102,con1); } }
+static void copbegin(u32 i){                    /* FMODE 1: 9 unidades de 32 puntos desde 0x38; el punto 0xa1 es el 32-D */
+    cp=(u16*)COP(i); CM(0x1fc,1);CM(0x106,0x0c40);CM(0x10c,0x0011);CM(0x102,0);CM(0x104,0x0224);
+    CM(0x8e,TOP<<8|0xa1);CM(0x90,((TOP+256)&255)<<8|0xa1);CM(0x1e4,0x2100);CM(0x92,0x38);CM(0x94,0xb8);CM(0x108,604);CM(0x10a,604);
+    copptr((u32)HUD(i),0); CM(0x100,0x0211);
+    *cp++=(TOP+31)<<8|0xc9;*cp++=0xfffe; u32 D=-vx&31; copptr((u32)PIC(i)+vy*640+((vx-32+(s32)D)>>3),0x10000|(D&15)*0x11|(D>>4)*0x4400); }
 static u32 cwrap;
 static void copwait(u32 y){ y+=TOP-1; if(y>255&&!cwrap){ cwrap=1; *cp++=0xffdf;*cp++=0xfffe; } *cp++=(y&255)<<8|0xd1;*cp++=0xfffe; }
 static void copcol(u32 p,u16 c){ u16 h,l; rgb(c,&h,&l); CM(0x106,(p>>5)<<13|0x0c40);CM(0x180+(p&31)*2,h);CM(0x106,(p>>5)<<13|0x0e40);CM(0x180+(p&31)*2,l); }
@@ -143,28 +146,41 @@ void vblank_int(void){
         front=f; ready=-1; shownn++; } }
 void video_init(void){
     for(u32 i=0;i<256;i++){ xp[i][0]=(i>>7&1)<<24|(i>>6&1)<<16|(i>>5&1)<<8|(i>>4&1); xp[i][1]=(i>>3&1)<<24|(i>>2&1)<<16|(i>>1&1)<<8|(i&1); }
-    for(u32*p=(u32*)chipbase,n=0x33000/4;n;n--)*p++=0;
+    for(u32*p=(u32*)chipbase,n=0x1cb000/4;n;n--)*p++=0;
     for(u32 b=0;b<8;b++){ HWR(0x106)=b<<13|0x0c40; for(u32 i=0;i<32;i++)HWR(0x180+i*2)=0; HWR(0x106)=b<<13|0x0e40; for(u32 i=0;i<32;i++)HWR(0x180+i*2)=0; }
-    pen_reset(); copbegin(0); *cp++=0xffff;*cp++=0xfffe; HWL(0x80)=COP(0); HWR(0x88)=0; front=0; back=1; HWR(0x96)=0x8380; }
+    pen_reset(); copbegin(0); *cp++=0xffff;*cp++=0xfffe; HWL(0x80)=COP(0); HWR(0x88)=0; front=0; back=1; HWR(0x96)=0x83c0; }
 
 /* ---- un cuadro ---- */
 static u8 ck[256*8] __attribute__((aligned(4)));
-void render(void){
-    if(!nsg)return;
-    while(ready>=0);                            /* la anterior aun no se ha mostrado */
-    back=0; while(back==front)back++;
-    pal_update(); splane(); copbegin(back); cwrap=0;
-    u32 i=0; s32 cur=sg[0].pal; const struct seg*s=sg;
-    for(u32 y=0;y<256;y++){
-        while(i+1<nsg&&sg[i+1].y<=y){ i++; s=&sg[i];
-            if(s->pal!=cur){ u16*a=tpal[cur],*b=tpal[s->pal]; u32 w=0; cur=s->pal; for(u32 k=0;k<16;k++)if(a[k]!=b[k]){ ls[k]=b[k]?pen[256+k]?pen[256+k]:255:0; if(b[k]&&!pen[256+k])getpen(256+k); if(pen[256+k]){ if(!w)copwait(y),w=1; copcol(pen[256+k],b[k]); } } } }
-        composite(s,y);
-        { u32*p=(u32*)line,bad=0; for(u32 k=0;k<64;k++){ u32 v=~*p++; if((v-0x01010101)&~v&0x80808080){bad=1;break;} } if(bad){ fixline(s,y); composite(s,y); } }
-        { u32*d=(u32*)(ck+(y&7)*256),*p=(u32*)line; for(u32 k=0;k<16;k++){*d++=*p++;*d++=*p++;*d++=*p++;*d++=*p++;} }
-        if((y&7)==7)c2p_rows(ck,(u8*)PIC(back)+(y-7)*256,8); }
+#include "nativo.c"
+static void rowline(const struct seg*s,u32 y){
+    composite(s,y);
+    { u32*p=(u32*)line,bad=0; for(u32 k=0;k<64;k++){ u32 v=~*p++; if((v-0x01010101)&~v&0x80808080){bad=1;break;} } if(bad){ fixline(s,y); composite(s,y); } }
+    u32*d=(u32*)(ck+(y&7)*256),*p=(u32*)line; for(u32 k=0;k<16;k++){*d++=*p++;*d++=*p++;*d++=*p++;*d++=*p++;} }
+static s32 curpal;
+static void segpal(const struct seg*s,u32 y){    /* colores de texto que cambian en la linea y: al copper */
+    if(s->pal==curpal)return; u16*a=tpal[curpal],*b=tpal[s->pal]; u32 w=0; curpal=s->pal;
+    for(u32 k=0;k<16;k++)if(a[k]!=b[k]){ ls[k]=b[k]?pen[256+k]?pen[256+k]:255:0; if(b[k]&&!pen[256+k])getpen(256+k); if(pen[256+k]){ if(!w)copwait(y),w=1; copcol(pen[256+k],b[k]); } } }
+static void copend(void){
     *cp++=0xffff;*cp++=0xfffe;
     /* colores que cambian: van con esta imagen. Los que parte el copper vuelven a su valor de arriba */
     u32 n=0; const u16*t0=tpal[sg[0].pal];
     if(ntp>1)for(u32 k=0;k<16;k++)if(pen[256+k])pdirty[pen[256+k]]|=1;
     for(u32 p=1;p<=npen;p++)if(pdirty[p]){ pdirty[p]=0; pch[back][n].p=p; u16 c=pcol[p]; if(powner[p]>=256&&powner[p]<272)c=t0[powner[p]-256]; rgb(c,&pch[back][n].hi,&pch[back][n].lo); n++; }
-    npch[back]=n; ready=back; }
+    npch[back]=n; }
+static void segcols(void){ copbegin(back); cwrap=0; curpal=sg[0].pal; for(u32 i=1;i<nsg;i++)segpal(&sg[i],sg[i].y); copend(); }
+void render(void){
+    if(!nsg)return;
+    while(ready>=0);                            /* la anterior aun no se ha mostrado */
+    while(bq_run);
+    while(ready>=0);
+    back=0; while(back==front)back++;
+    pal_update(); if(native())return;
+    e1ok=0; for(u32 i=0;i<PROWS*PCOLS;i++)((u32*)sig[back])[i]=0; for(u32 i=0;i<4;i++)hsig[back][i]=0;
+    splane(256); vx=32; vy=16; copbegin(back); cwrap=0; curpal=sg[0].pal;
+    u32 i=0; const struct seg*s=sg;
+    for(u32 y=0;y<256;y++){
+        while(i+1<nsg&&sg[i+1].y<=y){ i++; s=&sg[i]; segpal(s,y); }
+        rowline(s,y);
+        if((y&7)==7)c2p_rows(ck,y<32?HUD(back)+(y-7)*640+4:PIC(back)+(16+y-7-32)*640+4,8); }
+    copend(); ready=back; }
