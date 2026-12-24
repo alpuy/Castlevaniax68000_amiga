@@ -24,7 +24,7 @@ SRC=['start.S','c2p.S','ganchos.S','blit.S','sys.c','video.c','snd0.c']
 def engine(srcs=SRC,extra=''):
     P='m68k-linux-gnu-'; os.makedirs(B+'/o',exist_ok=True); ps=[]
     for s in srcs:
-        ps.append(subprocess.Popen(f'{P}gcc -m68030 -mtune=68030 -O2 -ffreestanding -fno-pic -fno-builtin -fomit-frame-pointer -fno-tree-loop-distribute-patterns -Wall -Wno-parentheses -Wno-array-bounds -Wno-unused-function -Wno-misleading-indentation -DFB=FBASE {extra} -Isrc -c src/{s} -o build/o/{s}.o',shell=True,cwd=R))
+        ps.append(subprocess.Popen(f'{P}gcc -g -m68030 -mtune=68030 -O2 -ffreestanding -fno-pic -fno-builtin -fomit-frame-pointer -fno-tree-loop-distribute-patterns -Wall -Wno-parentheses -Wno-array-bounds -Wno-unused-function -Wno-misleading-indentation -DFB=FBASE {extra} -Isrc -c src/{s} -o build/o/{s}.o',shell=True,cwd=R))
     if any([p.wait() for p in ps]): sys.exit(1)
     out=[]
     for k,b in ((0,0x10000000),(1,0x20000000)):

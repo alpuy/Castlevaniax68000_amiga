@@ -16,11 +16,17 @@ def perfil(a,n=22):
     for i in np.nonzero(a.prof)[0]:
         p=int(i)*2-BASE;q=int(a.prof[i]);t+=q
         c[S[bisect.bisect_right(K,p)-1][1] if p>=0x380000 and p<0x480000 else 'juego %05x'%(p&~0x7ff) if 0<=p<0x90000 else 'otro']+=q
+    ad=[int(i)*2-BASE for i in np.nonzero(a.prof)[0] if 0x380000<=int(i)*2-BASE<0x480000]
+    import subprocess;o=subprocess.run(['m68k-linux-gnu-addr2line','-e',B+'/eng0.elf']+[hex(0x10000000+x) for x in ad],capture_output=True,text=True).stdout.splitlines()
+    L=collections.Counter()
+    for x,l in zip(ad,o):L[l.split(' ')[0].split('/')[-1]]+=int(a.prof[(x+BASE)//2])
+    print('   ',' '.join('%s=%.1f'%(l,100*v/t) for l,v in L.most_common(40)))
     top=np.argsort(a.prof)[::-1][:12];print('   ',[(hex(int(i)*2-BASE),round(100*int(a.prof[i])/t,1)) for i in top])
     for k,v in c.most_common(n):print('   %5.1f%% %s'%(100*v/t,k))
 if __name__=='__main__':
     sec=int(sys.argv[1]);n=int(sys.argv[2]) if len(sys.argv)>2 else 4
     a=arranca(sec);a.wr(a.A('joyf'),b'\1\xf7')
+    a.step(100)
     e,ec,eb=(a.l_(k) for k in('e1frames','e1cpu','e1blits'));t,s,b,f=(a.l_(k) for k in('ticks','shownn','behind','frames'));a.prof[:]=0;a.prof_on.value=1 if len(sys.argv)>3 else 0
     for i in range(50*n):
         a.ww(GVAR(0xcf8),0);a.step(1,B+'/v%02d.png'%sec if i==50*n-1 else None,1)

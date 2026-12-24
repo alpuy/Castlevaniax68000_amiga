@@ -68,7 +68,7 @@ void tick_run(void){                            /* nivel 1 */
     u32 n=0;
     if(!vec.vbl){ done=ticks; return; }
     while(done!=ticks){
-        if(++n>4){ behind+=ticks-done; done=ticks; break; }      /* la maquina no da: el juego va mas lento */
+        if(++n>8){ behind+=ticks-done; done=ticks; break; }      /* la maquina no da: el juego va mas lento */
         done++; tick1(); }
     if(frames-shown>=6){ shown=frames; render(); } }             /* carga larga en el bucle principal: que la imagen siga viva */
 void flash_wait(void){                          /* dentro de un tic: deja pasar un borrado vertical y lo ensena */

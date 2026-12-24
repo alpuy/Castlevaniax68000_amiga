@@ -13,26 +13,28 @@ extern u8 gdirty[2048]; extern void markall(void);
 extern void c2p16(const u8*ck,u8*d,u32 ps,u32 rs,u16*mk);
 struct bq { u32 con,fl,c,b,a,d; u16 mc,mb,ma,md; u16 size,pad; } __attribute__((packed,aligned(2)));
 extern struct bq *bq_rd,*bq_wr,bqbuf[]; extern volatile u8 bq_run; extern void bq_kick(void);
-static u32 stamp[2048],tstamp[1024],tsum[1024]; static u8 kind[2048],tkind[1024]; static u32 scnt;
+static u32 stamp[2048],tstamp[1024],tsum[1024]; static u8 kind[2048],tnz[16]; static u32 scnt;
 static u32 sig[3][PROWS][PCOLS]; static u32 hsig[3][4];
 static s32 wx,wy,lgx,lgy,cx0,cy0; static u32 fp1=9; static s32 e1ok;
-u32 e1on=1,e1frames,e1cpu,e1blits;              /* para las pruebas */
-static u8 ls1[256],zseen[256]; static u32 lsver;
-static u16 bobk[16384]; static u16 bkey[256]; static u32 bpst[256],bused[256]; static u8 bempty[256]; static u32 bnext;
+u32 e1fl,e1on=1,e1frames,e1cpu,e1blits;              /* para las pruebas */
+static u8 ls1[256],zseen[256]; static u32 lsver,zpend;
+static u16 bobk[16384]; static u16 bkey[256]; static u32 bpst[256],bused[256]; static u8 bempty[256],bhole[256]; static u32 hole,holes; static u32 bnext;
 static u32 psnap[256][32],pst[256],pchk[256];
 #define FC P8(CAPAS)                            /* frente en plumas, 512x512 */
 #define TXC P8(CAPAS+0x40000)                   /* texto, 1024x256 */
 #define BC(l) P8(CAPAS+0x80000+(l)*0x40000)     /* fondos de fichas, 512x512 */
+#define GC P8(CAPAS+0x100000)                    /* pagina grafica de detras, 512x512 */
 extern void ovr(u8*d,const u8*s,u32 n),cpyl(u8*d,const u8*s,u32 n); extern u32 c2pskip;
 static u32 tkey[2][4096];                       /* lo que hay en cada ficha de BC */
 static u8 cc[256] __attribute__((aligned(4))); static u16 mk[16];
 
 static void e1_sigs(void){ for(u32 i=0;i<3*PROWS*PCOLS;i++)((u32*)sig)[i]=0; }
 static void bob_flush(void){ for(u32 i=0;i<8192;i++)((u32*)tkey)[i]=0; for(u32 i=0;i<16384;i++)bobk[i]=0; for(u32 i=0;i<256;i++)bkey[i]=0,bused[i]=0; }
-static void text_flush(void){ for(u32 i=0;i<1024;i++)tstamp[i]=0; }
+static void text_flush(void){ for(u32 i=0;i<16;i++)tnz[i]=0; for(u32 i=0;i<1024;i++)tstamp[i]=0; }
 void e1_flush(void){ markall(); text_flush(); bob_flush(); e1_sigs(); e1ok=0; for(u32 i=0;i<12;i++)((u32*)hsig)[i]=0;
     for(u32 i=0;i<256;i++){ ls1[i]=palc[256+i]?255:0; zseen[i]=0; } ls1[0]=palc[256]?255:0; }
 static void ls1_change(u32 k,u16 c){            /* cambia el color k de sprites o texto */
+    if(!c&&k>15&&ls1[k])zpend=1;
     if(c&&!ls1[k]){ ls1[k]=255; if(zseen[k]){ zseen[k]=0; lsver|=1; if(k<16)lsver|=2; } } }
 static u32 remap,rmt; static u16 ztime[256];
 static void e1_remap(u32 j){ if(j<256){ if(!remap)remap=1,rmt=frames; } else if(ls1[j-256]){ ls1[j-256]=255; lsver|=j<272?3:1; } }     /* indice sin pluma propia que cambia de color */
@@ -42,7 +44,8 @@ static void ls1_zero(void){                     /* un color que se queda a 0 pas
     for(u32 i=1,l=99;i<nsg;i++)if(sg[i].pal!=l&&sg[i].y<254){ l=sg[i].pal; u32*a=(u32*)tpal[l],*b=(u32*)tpor; for(u32 k=0;k<8;k++)b[k]|=a[k]; }
     for(u32 k=0;k<16;k++)if(tpor[k])ls1_change(k,1);
     if(ls1[0]&&!tpor[0]){ ls1[0]=0; zseen[0]=1; lsver|=3; }
-    for(u32 k=frames&7;k<256;k+=8)if(ls1[k]){ if(k<16?tpor[k]:palc[256+k])ztime[k]=0; else if(++ztime[k]>5){ ztime[k]=0; ls1[k]=0; zseen[k]=1; lsver|=k<16?3:1; } } }
+    for(u32 k=frames&7;k<256;k+=8)if(ls1[k]){ if(k<16?tpor[k]:palc[256+k])ztime[k]=0; else if(++ztime[k]>5){ ztime[k]=0; ls1[k]=0; zseen[k]=1; lsver|=k<16?3:1; } }
+    static u32 uz; if(zpend&&frames-uz>4){ zpend=0; uz=frames; for(u32 k=16;k<256;k++)if(ls1[k]&&!palc[256+k]){ ls1[k]=0; zseen[k]=1; lsver|=1; } } }      /* fuera del texto, a la vez y como mucho cada 5 cuadros */
 static u32 lspen(u32 k){ if(ls1[k]==255){ u32 p=pen[256+k]; if(!p)p=getpen(256+k); return ls1[k]=p; } if(!ls1[k])zseen[k]=1; return ls1[k]; }
 
 /* ---- conversiones ---- */
@@ -61,7 +64,8 @@ static void conv(u32 pg,u32 g){
     if(pg==fp1){ u32*q=(u32*)(FC+cy*8192+cx*16),*c=(u32*)cc; for(u32 r=0;r<16;r++,q+=128,c+=4){ q[0]=c[0];q[1]=c[1];q[2]=c[2];q[3]=c[3]; }
         u32 o=0; { const u32*g=P32(S_GV+pg*0x80000+cy*0x4000+cx*32); for(u32 r=0;r<16;r++,g+=256)for(u32 k=0;k<8;k++)o|=g[k]; } c2p16(cc,FRP+cy*8192+cx*2,64,512,mk); u32 k=kindof(); kind[i]=k|(o&0x10001?4:0);      /* 4: con indices impares, que se mezclan si hay translucidez */
         if(k==1){ u16*d=(u16*)(FMP+cy*8192+cx*2); for(u32 r=0;r<16;r++){ u32 v=mk[r]; for(u32 p=0;p<8;p++){ *d=v; d+=32; } } } }
-    else { u8*d=BGP+cy*8448+cx*2; c2p16(cc,d,66,528,mk); if(!cx)c2p16(cc,d+64,66,528,mk); kind[i]=kindof(); } }
+    else { u32*q=(u32*)(GC+cy*8192+cx*16),*c=(u32*)cc; for(u32 r=0;r<16;r++,q+=128,c+=4){ q[0]=c[0];q[1]=c[1];q[2]=c[2];q[3]=c[3]; }
+        u8*d=BGP+cy*8448+cx*2; c2p16(cc,d,66,528,mk); if(!cx)c2p16(cc,d+64,66,528,mk); kind[i]=kindof(); } }
 static u32 textsum(u32 g){ u32 s=1; for(u32 p=0;p<4;p++){ u16*t=P16(S_TV+p*0x20000+(g>>6)*2048+(g&63)*2); for(u32 r=0;r<16;r++,t+=64)s=(s<<1|s>>31)+*t; } return s; }
 static void textconv(u32 g){
     u32 cy=g>>6,cx=g&63; u8*t=P8(S_TV+cy*2048+cx*2); u32*d=(u32*)cc; tsum[g]=textsum(g); tstamp[g]=++scnt;
@@ -69,7 +73,7 @@ static void textconv(u32 g){
         d[0]=xp[a][0]|xp[b][0]<<1|xp[c][0]<<2|xp[e][0]<<3; d[1]=xp[a][1]|xp[b][1]<<1|xp[c][1]<<2|xp[e][1]<<3; d+=2; }
     for(u32 i=0;i<256;i++)cc[i]=lspen(cc[i]);
     { u32*q=(u32*)(TXC+cy*16384+cx*16),*c=(u32*)cc; for(u32 r=0;r<16;r++,q+=256,c+=4){ q[0]=c[0];q[1]=c[1];q[2]=c[2];q[3]=c[3]; } }
-    u8*q=TXP+cy*16640+cx*2; c2p16(cc,q,130,1040,mk); if(!cx)c2p16(cc,q+128,130,1040,mk); tkind[g]=kindof(); }
+    u8*q=TXP+cy*16640+cx*2; c2p16(cc,q,130,1040,mk); if(!cx)c2p16(cc,q+128,130,1040,mk); if(kindof())tnz[g>>6]=1; }
 static u32 patstamp(u32 c){                     /* sello del dibujo c: cambia con su contenido */
     if(pchk[c]!=frames+1){ pchk[c]=frames+1; u32*a=P32(S_PCG+0x8000+c*128),*b=psnap[c],i=0; while(i<32&&a[i]==b[i])i++; if(i<32||!pst[c]){ for(i=0;i<32;i++)b[i]=a[i]; pst[c]=++scnt; } }
     return pst[c]; }
@@ -77,13 +81,13 @@ static void sprck(u32 at,s32 dx,s32 dy,u8*o){    /* pinta el sprite con atributo
     const u32*g=P32(S_PCG+0x8000+(at&255)*128); u32 hi=at>>4&0xf0;
     for(s32 j=0;j<16;j++){ s32 y=dy+j; if(y<0||y>15)continue; const u32*q=g+(at&0x8000?15-j:j);
         for(u32 k=0;k<2;k++){ u32 v=q[k*16]; if(!v)continue; s32 x=dx+((at&0x4000?1-k:k)<<3); if(x<=-8||x>=16)continue;
-            for(s32 i=0;i<8;i++,v<<=4){ u32 w=v>>28; if(!w)continue; s32 xx=x+(at&0x4000?7-i:i); if((u32)xx<16){ u32 p=ls1[hi|w]; if(p==255||!p)p=lspen(hi|w); if(p)o[y*16+xx]=p; } } } } }
+            for(s32 i=0;i<8;i++,v<<=4){ u32 w=v>>28; if(!w)continue; s32 xx=x+(at&0x4000?7-i:i); if((u32)xx<16){ u32 p=ls1[hi|w]; if(p==255||!p)p=lspen(hi|w); if(p)o[y*16+xx]=p; else hole=1; } } } } }
 static s32 bobget(u32 at){                      /* BOB del sprite; -1 si no pinta nada */
     u32 c=at&255,key=c|(at>>8&15)<<8|(at>>14&3)<<12,st=patstamp(c),e=bobk[key];
-    if(e){ e--; if(bpst[e]==st){ bused[e]=frames; return bempty[e]?-1:(s32)e; } }
+    if(e){ e--; if(bpst[e]==st){ bused[e]=frames; hole=bhole[e]; return bempty[e]?-1:(s32)e; } }
     else { u32 n=0; do{ bnext=(bnext+1)&255; }while(bused[bnext]==frames&&++n<256); e=bnext; if(bpst[e]&&bobk[bkey[e]]==e+1)bobk[bkey[e]]=0; bobk[key]=e+1; bkey[e]=key; }
     bpst[e]=st; bused[e]=frames; for(u32 i=0;i<64;i++)((u32*)cc)[i]=0;
-    sprck(at,0,0,cc); u8*d=BOBP+e*512; c2p16(cc,d,2,16,mk); bempty[e]=!kindof();
+    hole=0; sprck(at,0,0,cc); bhole[e]=hole; u8*d=BOBP+e*512; c2p16(cc,d,2,16,mk); bempty[e]=!kindof();
     u32*m=(u32*)(d+256); for(u32 r=0;r<16;r++){ u32 v=mk[r]; v|=v<<16; *m++=v;*m++=v;*m++=v;*m++=v; }
     return bempty[e]?-1:(s32)e; }
 
@@ -104,20 +108,18 @@ static u8 blk[16*(PCOLS*16)] __attribute__((aligned(4)));       /* un tramo de c
 static void layer(const u8*base,u32 w,u32 hm,u32 X,u32 Y,u32 n,u32 W,u32 h,u8*d,u32 op){   /* rectangulo de n x h de una capa que da la vuelta */
     X&=w-1; u32 a=w-X; if(a>n)a=n;
     for(;h;h--,Y++,d+=W){ const u8*s=base+(Y&hm)*w; if(op){ ovr(d,s+X,a); if(n>a)ovr(d+a,s,n-a); } else { cpyl(d,s+X,a); if(n>a)cpyl(d+a,s,n-a); } } }
+static u8 und[16*(PCOLS*16)] __attribute__((aligned(4)));       /* lo que hay detras del plano de sprites */
 static void sprblk(u32 at,s32 dx,s32 dy,u8*o,s32 W){    /* sprite con recorte en el tramo */
     const u32*g=P32(S_PCG+0x8000+(at&255)*128); u32 hi=at>>4&0xf0;
     for(s32 j=0;j<16;j++){ s32 y=dy+j; if((u32)y>15)continue; const u32*q=g+(at&0x8000?15-j:j); u8*l=o+y*W;
         for(u32 k=0;k<2;k++){ u32 v=q[k*16]; if(!v)continue; s32 x=dx+((at&0x4000?1-k:k)<<3); if(x<=-8||x>=W)continue;
-            for(s32 i=0;i<8;i++,v<<=4){ u32 w=v>>28; if(!w)continue; s32 xx=x+(at&0x4000?7-i:i); if((u32)xx<(u32)W){ u32 p=ls1[hi|w]; if(p==255||!p)p=lspen(hi|w); if(p)l[xx]=p; } } } } }
-static void grun(const struct seg*s,u32 pg,s32 sx,s32 sy,u8*o,u32 W){   /* pagina grafica que no es la de delante: desde la VRAM */
-    u32 X=(s->gx[pg*4]+sx)&511,Y=s->gx[pg*4+1]+sy; const u16*b=P16(S_GV+pg*0x80000);
-    for(u32 y=0;y<16;y++,Y++){ const u16*g=b+(Y&511)*512; for(u32 x=0;x<W;x++,o++){ u32 v=g[(X+x)&511]&255; if(v){ u32 p=lg[v]; *o=p==255?getpen(v):p; } } } }
+            for(s32 i=0;i<8;i++,v<<=4){ u32 w=v>>28; if(!w)continue; s32 xx=x+(at&0x4000?7-i:i); if((u32)xx<(u32)W){ u32 p=ls1[hi|w]; if(p==255||!p)p=lspen(hi|w); if(p)l[xx]=p; else if(holes)l[xx]=und[y*W+xx]; } } } } }
 /* celdas act==4 de la columna c, m seguidas; sx,sy: pantalla; g: celda del frente */
 static void runcpu(const struct seg*s,s32 sx,s32 sy,u32 m,const u8*F,u32 bg,u32 text,u32 tr,u32 oy,u32 ox,u8*dst){
     u32 W=m*16,pg[4],n=gorder(s,pg),ps=s->r1>>12&3,pt=s->r1>>10&3,pq=s->r1>>8&3; for(u32 i=0;i<W*4;i++)((u32*)blk)[i]=0;
     for(s32 k=2;k>=0;k--){
         if(pq==(u32)k){
-            for(s32 i=n-1;i>=1;i--)grun(s,pg[i],sx,sy,blk,W);
+            if(n>1)layer(GC,512,511,s->gx[pg[1]*4]+sx,s->gx[pg[1]*4+1]+sy,W,W,16,blk,k!=2);
             for(u32 c=0;c<m;c++){ u32 gy=oy&31,gx=ox+c&31; u8 kk=kind[pg[0]<<10|gy<<5|gx]; if(!kk)continue; u8*o=blk+c*16; const u8*f=FC+gy*8192+gx*16;
                 if(!tr||!(kk&4)){ for(u32 y=0;y<16;y++,o+=W,f+=512)ovr(o,f,16); continue; }
                 const u16*g=P16(S_GV+pg[0]*0x80000)+gy*8192+gx*16; u32 p0=pen[0]?pen[0]:getpen(0);
@@ -127,13 +129,26 @@ static void runcpu(const struct seg*s,s32 sx,s32 sy,u32 m,const u8*F,u32 bg,u32 
                     u32 a=v&~1u; a=a?pen[a]?pen[a]:getpen(a):p0; u32 b=o[x]; if(b1){ u32 w=b1[(Y1&511)*512+((X1+x)&511)]&255; if(w)b=pen[w]?pen[w]:getpen(w); } o[x]=getblend(a,b); } } } }
         if(pt==(u32)k&&text)for(s32 y=0;y<16;){ s32 yy=sy+y; const struct seg*q=segof[yy<32?32:yy>255?255:yy]; s32 z=y+1; while(z<16&&segof[sy+z<32?32:sy+z>255?255:sy+z]->tx==q->tx)z++;
             layer(TXC,1024,255,q->tx+sx,sy+y,W,W,z-y,blk+y*W,k!=2); y=z; }
-        if(ps==(u32)k&&s->r2&0x40&&s->bc&0x200){ u32 any=0; for(u32 c=0;c<m;c++)any|=F[c];
+        if(ps==(u32)k&&s->r2&0x40&&s->bc&0x200){ u32 any=0; for(u32 c=0;c<m;c++)any|=F[c]; if(any&&holes)cpyl(und,blk,W*16);
             for(u32 pr=1;pr<4;pr++){ if(any)for(u32 i=0;i<nspl;i++)if(spl[i].pr==pr){ s32 dx=spl[i].x-sx,dy=spl[i].y-sy; if(dx>-16&&dx<(s32)W&&dy>-16&&dy<16)sprblk(spl[i].at,dx,dy,blk,W); }
                 if(pr==1&&s->bc&8&&bg&2)layer(BC(1),512,511,s->bx1+sx,s->by1+sy,W,W,16,blk,1); if(pr==2&&s->bc&1&&bg&1)layer(BC(0),512,511,s->bx0+sx,s->by0+sy,W,W,16,blk,1); } } }
     c2pskip=W-16; for(u32 c=0;c<m;c++)c2p16(blk+c*16,dst+c*2,80,640,mk); c2pskip=0; }
 static void tileconv(u32 l,u32 t,u32 c){        /* ficha de 8x8 a plumas */
     u32*g=P32(S_PCG+0x8000+(c&255)*32); u8*o=BC(l)+(t>>6)*4096+(t&63)*8; u32 hi=c>>4&0xf0;
     for(s32 j=0;j<8;j++,o+=512){ u32 v=g[c&0x8000?7-j:j]; for(u32 i=0;i<8;i++,v<<=4){ u32 w=v>>28; if(w)w=lspen(hi|w); o[c&0x4000?7-i:i]=w; } } }
+
+static u16 mapc[2][64][64]; static u8 nb[2][64][104]; static u32 lv[2];     /* copia del mapa, fichas no vacias (con las primeras columnas repetidas), version */
+static void bgtiles(u32 l,u32 map,u32 tx,u32 ty,u32 nt){        /* pone al dia las fichas visibles de la capa l en BC */
+    static struct { u32 map,tx,ty; } st[2]; static u32 pss[2][64],pin[2][2]; u32 go=st[l].map!=map||st[l].tx!=tx||st[l].ty!=ty||!tkey[l][ty*64+tx]; u16*m=&SPR(map);
+    st[l].map=map;st[l].tx=tx;st[l].ty=ty;
+    for(u32 p=0;p<64;p++)if(pin[l][p>>5]>>(p&31)&1){ u32 z=patstamp(p); if(pss[l][p]!=z){ pss[l][p]=z; go=1; } }
+    if(!go)for(u32 y=0;y<nt&&!go;y++){ u32 r=ty+y&63; u32*a=(u32*)(m+r*64),*b=(u32*)mapc[l][r]; for(u32 k=tx>>1,e=k+17;k<=e;k++)if(a[k&31]!=b[k&31]){ go=1; break; } }
+    if(!go)return; pin[l][0]=pin[l][1]=0; u32 ch=0;
+    static u32 bchk[256],bst[256]; static u32 tick; tick++;
+    for(u32 y=0;y<nt;y++){ u32 r=ty+y&63; u16*t=m+r*64,*mc=mapc[l][r]; u32*K=tkey[l]+r*64; u8*N=nb[l][r];
+        for(u32 x=0;x<36;x++){ u32 k=(tx&~1)+x&63,c=t[k],cd=c&255; mc[k]=c; if(bchk[cd]!=tick){ bchk[cd]=tick; u32 z=patstamp(cd>>2),*q=P32(S_PCG+0x8000+cd*32); pss[l][cd>>2]=z; bst[cd]=z<<1|((q[0]|q[1]|q[2]|q[3]|q[4]|q[5]|q[6]|q[7])!=0); }
+            pin[l][cd>>7]|=1u<<(cd>>2&31); u32 z=(bst[cd]<<15^c)|0x80000000; if(K[k]!=z){ K[k]=z; ch=1; tileconv(l,r<<6|k,c); N[k]=bst[cd]&1; if(k<40)N[k+64]=N[k]; } } }
+    if(ch)lv[l]++; }
 
 /* ---- marcador: 4 tiras de 8 lineas, con el motor general ---- */
 static void splane(u32 ymax); static void rowline(const struct seg*s,u32 y);
@@ -162,7 +177,7 @@ static s32 native(void){
     if(pq>2)return 0;
     u32 front=pg[0],back_=n>1?pg[1]:9; if(fp1!=front){ fp1=front; markall(); e1ok=0; }
     ls1_zero(); if(remap&&frames-rmt>8){ remap=0; markall(); }
-    if(lsver){ if(lsver&2)text_flush(); bob_flush(); e1_sigs(); lsver=0; }
+    if(lsver){ e1fl++; if(lsver&2)text_flush(); bob_flush(); e1_sigs(); lsver=0; }
     s32 gx=s->gx[front*4],gy=s->gx[front*4+1]+32;
     if(!e1ok){ wx=gx&511; wy=gy&511; e1ok=1; cx0=-1000; } else { wx+=((gx-lgx+256)&511)-256; wy+=((gy-lgy+256)&511)-256; } 
     s32 ox=wx>>4,oy=wy>>4; u32 fx=wx&15,fy=wy&15,nc=fx?17:16,nr=fy?15:14;
@@ -172,25 +187,33 @@ static s32 native(void){
     u8*pic=PIC(back); vx=pc*16+fx; vy=pr*16+fy; u32(*sg_)[PCOLS]=sig[back];
     /* texto que se ve: comprueba por turnos si ha cambiado */
     u32 trh[16],tne[16]; for(u32 r=0;r<nr;r++)trh[r]=tne[r]=0;
-    if(ton)for(u32 r=0;r<nr;r++){ s32 y0=32+(s32)r*16-(s32)fy,y1=y0+16; if(y0<32)y0=32; if(y1>256)y1=256; u32 h=0,lt=~0u; const struct seg*q=0;
-        for(s32 y=y0;y<y1;y++){ if(segof[y]==q)continue; q=segof[y]; u32 T=q->tx&1023; h=h*37+((T-gx)&1023)+(y<<10); if(T==lt)continue; lt=T;
-            for(u32 cy=y>>4,ce=(y1-1)>>4;cy<=ce;cy++)for(u32 k=0,cx=T>>4;k<17;k++,cx=(cx+1)&63){ u32 g=cy<<6|cx; if(!tstamp[g]||(((g+frames)&15)==0&&tsum[g]!=textsum(g)))textconv(g); h+=tstamp[g]; tne[r]|=tkind[g]; } }
-        trh[r]=h; }
+    if(ton){ static u8 tall[16]; static u32 tver,tcnt; if(!tstamp[32]){ for(u32 r=0;r<16;r++)tall[r]=0; }
+        for(u32 z=0;z<24;z++){ tcnt=tcnt>=1023?128:tcnt+1; if(tstamp[tcnt]&&tsum[tcnt]!=textsum(tcnt))textconv(tcnt),tver++; }     /* por turnos, por si el juego lo cambia */
+        for(u32 r=0;r<nr;r++){ s32 y0=32+(s32)r*16-(s32)fy,y1=y0+16; if(y0<32)y0=32; if(y1>256)y1=256; u32 h=0; const struct seg*q=0;
+            for(s32 y=y0;y<y1;y++){ if(segof[y]==q)continue; q=segof[y]; h=h*37+((q->tx-gx)&1023)+(y<<10); }
+            for(u32 cy=y0>>4,ce=(y1-1)>>4;cy<=ce;cy++){
+                if(!tall[cy]){ tall[cy]=1; for(u32 g=cy<<6,e=g+64;g<e;g++)if(!tstamp[g])textconv(g),tver++; }
+                tne[r]|=tnz[cy]; }
+            trh[r]=h+tver*0x1001; } }
     u32 tfront=ton&&pt<=pq;
     /* sprites y fondos de fichas */
     nspl=0; u32 bgon=son?s->bc&9:0,bgr=0; if(bgon&&SPR(0x810)&3)return 0;
     for(u32 r=0;r<PROWS;r++)for(u32 k=0;k<PCOLS/4;k++)((u32*)frc[r])[k]=0;
+    /* un punto de sprite con indice pero de color 0 tapa los sprites y fichas de debajo y deja ver los graficos (los espejos de la 17):
+     * eso lo hace la CPU, y con el todo sprite que quede debajo de uno hecho por la CPU, porque los del blitter van despues */
+    u32 hk[4]={0,0,0,0}; holes=0;
     if(son)for(s32 k=127;k>=0;k--){ u16*q=&SPR(k*8); u32 p=q[3]&3; if(!p)continue; s32 x=(q[0]&1023)-16,y=(q[1]&1023)-16; if(x<=-16||x>=256||y<=16||y>=(s32)clip)continue;
-        spl[nspl].x=x;spl[nspl].y=y;spl[nspl].at=q[2];spl[nspl].pr=p; u32 c=spl[nspl].cpu=ps||(bgon&&p<3)||tr||(tfront&&ps>=pt); nspl++;
-        s32 a=vx+x,b=vy+y-32; u32 v=c?2:1; u8*f=&frc[b>>4][a>>4]; f[0]|=v; if(a&15)f[1]|=v; if(b&15){ f[PCOLS]|=v; if(a&15)f[PCOLS+1]|=v; } }
+        spl[nspl].x=x;spl[nspl].y=y;spl[nspl].at=q[2];spl[nspl].pr=p; u32 c=spl[nspl].cpu=ps||(bgon&&p<3)||tr||(tfront&&ps>=pt);
+        bobget(q[2]); if(hole){ holes=1; hk[nspl>>5]|=1u<<(nspl&31); if(bgon&&!c)spl[nspl].cpu=1; } nspl++; }
+    if(holes&&!ps&&!tr)for(u32 p=3;p;p--)for(s32 k=nspl-1;k>=0;k--){ if(spl[k].pr!=p)continue; u32 h=hk[k>>5]>>(k&31)&1; if(!h&&!spl[k].cpu)continue;
+        for(s32 j=nspl-1;j>=0;j--){ if(j==k||spl[j].pr>p||(spl[j].pr==p&&j>k))continue; s32 a=spl[j].x-spl[k].x,b=spl[j].y-spl[k].y; if(a>-16&&a<16&&b>-16&&b<16)spl[j].cpu=spl[k].cpu=1; } }
+    for(u32 k=0;k<nspl;k++){ s32 a=vx+spl[k].x,b=vy+spl[k].y-32; u32 v=spl[k].cpu?2:1; u8*f=&frc[b>>4][a>>4]; f[0]|=v; if(a&15)f[1]|=v; if(b&15){ f[PCOLS]|=v; if(a&15)f[PCOLS+1]|=v; } }
     if(bgon){ for(u32 r=0;r<nr;r++)for(u32 c=0;c<nc;c++)bfr[r][c]=0;
-        for(u32 l=0;l<2;l++)if(bgon>>(l*3)&1){ u32 bc=s->bc>>(l*3); s32 X=(l?s->bx1:s->bx0)-fx,Y=(l?s->by1:s->by0)+32-fy; u16*m=&SPR((bc>>1&3)==1?0xe000:0xc000); u32 rl=((X&511)<<9|(Y&511))*0x1003;
-            static u32 bchk[256],bst[256];        /* sello por ficha; 0: vacia */
-            for(s32 y=-(Y&7),ty=Y>>3&63;y<(s32)nr*16;y+=8,ty=ty+1&63){ s32 r0=y<0?0:y>>4,r1=y+7>>4; if(r1>=(s32)nr)r1=nr-1; u16*t=m+ty*64; u32*K=tkey[l]+ty*64; u32*B0=bfr[r0],*B1=bfr[r1];
-                for(s32 x=-(X&7),tx=X>>3&63;x<(s32)nc*16;x+=8,tx=tx+1&63){ u32 c=t[tx],cd=c&255;
-                    if(bchk[cd]!=frames+1){ bchk[cd]=frames+1; u32 z=patstamp(cd>>2),*q=P32(S_PCG+0x8000+cd*32); bst[cd]=q[0]|q[1]|q[2]|q[3]|q[4]|q[5]|q[6]|q[7]?z<<3|7:0; }
-                    u32 z=bst[cd],k=z*0x10001+c+1; if(K[tx]!=k){ K[tx]=k; tileconv(l,ty<<6|tx,c); }
-                    if(!z)continue; k+=rl; u32 c0=x<0?0:x>>4,c1=x+7>>4; if(c1>=nc)c1=nc-1; B0[c0]=B0[c0]*3+k; if(c1!=c0)B0[c1]=B0[c1]*3+k; if(r1!=r0){ B1[c0]=B1[c0]*3+k; if(c1!=c0)B1[c1]=B1[c1]*3+k; } bgr|=1u<<l; } } } }
+        for(u32 l=0;l<2;l++)if(bgon>>(l*3)&1){ u32 bc=s->bc>>(l*3); s32 X=((l?s->bx1:s->bx0)-fx)&511,Y=((l?s->by1:s->by0)+32-fy)&511; bgtiles(l,(bc>>1&3)==1?0xe000:0xc000,X>>3,Y>>3,nr*2+1);
+            u32 rl=(((l?s->bx1:s->bx0)-gx)&511)<<9|(((l?s->by1:s->by0)-gy)&511); rl=rl*0x1003+lv[l]*0x10001+l+1; u32 mx=X&7,my=Y&7,tx=X>>3,ty=Y>>3;
+            for(u32 r=0;r<nr;r++){ u32 t[9]; const u32*a=(u32*)&nb[l][ty+r*2&63][tx],*b=(u32*)&nb[l][ty+r*2+1&63][tx],*c=(u32*)&nb[l][ty+r*2+2&63][tx];
+                if(my)for(u32 k=0;k<9;k++)t[k]=a[k]|b[k]|c[k]; else for(u32 k=0;k<9;k++)t[k]=a[k]|b[k];
+                const u8*q=(u8*)t; u32*B=bfr[r]; for(u32 c=0;c<nc;c++,q+=2)if(q[0]|q[1]|(mx?q[2]:0)){ B[c]=B[c]*3+rl; bgr|=1u<<l; } } } }
     /* celdas: que hay que hacer con cada una */
     s32 gxb=n>1?s->gx[back_*4]:0,gyb=n>1?s->gx[back_*4+1]:0; u32 rel=((gxb-s->gx[front*4])&511)<<9|((gyb-s->gx[front*4+1])&511),ncpu=0;
     if(n>1){ u32 X=(gxb-fx)>>4,Y=(gyb+32-fy)>>4; for(u32 r=0;r<=nr;r++)for(u32 c=0;c<=nc;c++){ u32 g=((Y+r)&31)<<5|((X+c)&31); if(gdirty[back_<<10|g])conv(back_,g); } }
