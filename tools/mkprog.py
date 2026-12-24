@@ -1,0 +1,60 @@
+"""Programa del juego (DRA.X) preparado para la Amiga: hardware del X68000 -> memoria sombra, ganchos del motor."""
+import struct,sys,re,os,pickle
+H=os.path.dirname(os.path.abspath(__file__))
+M={k:int(v,16) for k,v in re.findall(r'#define (\w+)\s+0x([0-9a-f]+)',open(H+'/../src/mem.h').read())}
+def hu(d):
+    assert d[:2]==b'HU'
+    base,entry,text,data,bss,rel=struct.unpack('>6I',d[4:28]); img=bytearray(d[64:64+text+data]); r=d[64+text+data:64+text+data+rel]; o=[];p=a=0
+    while p<len(r):
+        v=struct.unpack_from('>H',r,p)[0];p+=2
+        if v==1: v=struct.unpack_from('>I',r,p)[0];p+=4
+        a+=v;o.append(a)
+    return img,o,text,data,bss
+def hw(v):
+    if 0xbf0000<=v<0xe00000: return M['S_GV']+v-0xc00000
+    if v<0xe80000: return M['S_TV']+v-0xe00000
+    if v<0xe80800: return M['S_CRTC']+v-0xe80000
+    if 0xe82000<=v<0xe83000: return M['S_PAL']+v-0xe82000
+    if 0xe88000<=v<0xe88800: return M['S_MFP']+v-0xe88000
+    if 0xe8a000<=v<0xe8a020: return M['S_RTC']+v-0xe8a000
+    if 0xeb0000<=v<0xec0000: return M['S_PCG']+v-0xeb0000
+    return M['S_VEC']+0x800
+def build(drax,hwlist,sym,hooks=True):
+    img,rel,text,data,bss=hu(drax); rel=set(rel)
+    P=lambda a:struct.unpack_from('>I',img,a)[0]
+    def L(a,v): struct.pack_into('>I',img,a,v); rel.add(a)
+    for a,v in hwlist:
+        assert P(a)==v and a not in rel,(hex(a),hex(v),hex(P(a))); L(a,hw(v))
+    # tabla IOCS y vectores
+    n=0
+    for a in range(0,text-6,2):
+        w=struct.unpack_from('>H',img,a)[0]
+        if w==0x2079 and 0x400<=P(a+2)<0x800 and P(a+2)%4==0: L(a+2,M['S_IOCS']+P(a+2)-0x400); n+=1
+    for a in(0x1966,0x1a8e,0x1b66,0x1ea6): assert P(a+6)==0x13c; L(a+6,M['S_VEC']+0x13c)
+    def W(a,*w):
+        struct.pack_into('>%dH'%len(w),img,a,*w)
+        for k in range(a-2,a+2*len(w),2): rel.discard(k)
+    def J(a,s,op=0x4eb9): W(a,op,0,0); L(a+2,sym[s])
+    # esperas de sincronismo
+    for a in range(0,text-10,2):
+        if P(a)==0x08390004 and P(a+4)==hw(0xe88001) and a+4 in rel: rel.discard(a+4); J(a,'h_vwait'); struct.pack_into('>H',img,a+6,0x4e71)
+        elif P(a)==0x08390007 and P(a+4)==hw(0xe88001) and a+4 in rel: assert img[a+8] in(0x66,0x67); struct.pack_into('>H',img,a+8,0x4e71)
+        elif struct.unpack_from('>H',img,a)[0]==0x4a39 and P(a+2)==hw(0xe88001) and a+2 in rel: assert img[a+6] in(0x6a,0x6b),hex(a); struct.pack_into('>H',img,a+6,0x4e71)
+    for a in(0x17a8,0x17d6,0x182c,0x1f78c,0x1f798): W(a,0x4e71,0x4e71)       # el tic del juego corre entero al nivel 1
+    J(0x122,'h_idle')
+    for a,s in((0x43694,'h_txt0'),(0x436d8,'h_txt4'),(0x20c7a,'h_txtscr')): J(a,s,0x4ef9)
+    return img,sorted(rel)
+def lista():
+    """genera src/hwlist.txt: posiciones de DRA.X con direcciones de hardware (solo para desarrollo; usa el analisis del port de Mega Drive)"""
+    sys.path.insert(0,os.environ['DRA_ROOT']+'/tools'); import cand,dradis as D
+    X=re.compile(r'\$(473f[48]\.l|47f96\.l|8\(a0\)|4\(a0\))$'); o=[]
+    for i,v,ok,t in cand.cands():
+        tab=(0xb60e<=i<0xb6a0 and 0xe38000<=v<0xe39800) or (0xb6c0<=i<0xb950 and 0xc00000<=v<0xc40000 and v&0x3f==1) or (0x4432a<=i<0x444b4 and (i-0x4432a)%12 in(0,4))
+        if not tab:
+            if not ok or t.startswith('??') and 'ori.' in t or i in(0xdec4,0xdf94,0x32eca,0x34434,0x696a): continue
+            if '#$%x'%v in t and X.search(t): continue
+        o.append((i,v))
+    o.append((0x43dbc,0xe822b4))
+    for i in(0x322,0x38c,0x17df6): v=struct.unpack_from('>I',D.img,i)[0]; assert v>>16==0xbf; o.append((i,v))
+    o.sort(); open(H+'/../src/hwlist.txt','w').write('\n'.join('%x %x'%q for q in o)+'\n'); print(len(o),'posiciones')
+if __name__=='__main__' and sys.argv[1:]==['lista']: lista()
