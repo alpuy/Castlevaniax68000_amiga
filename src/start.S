@@ -139,7 +139,7 @@ h_idle:	movem.l	%d0-%d7/%a0-%a6,-(%sp)		| el bucle principal del juego no tiene 
 	move.l	idlesp,%sp
 	move.w	#0x2000,%sr
 	movem.l	(%sp)+,%d0-%d7/%a0-%a6
-	clr.w	FB+0x47320
+	move.w	FB+0x4731e,%d0			| suceso pendiente (Z para el salto que sigue)
 	rts
 	.macro	CC f
 	movem.l	%d0-%d2/%a0-%a2,-(%sp)
@@ -147,6 +147,12 @@ h_idle:	movem.l	%d0-%d7/%a0-%a6,-(%sp)		| el bucle principal del juego no tiene 
 	movem.l	(%sp)+,%d0-%d2/%a0-%a2
 	rts
 	.endm
+	.globl	h_flash
+h_flash:movem.l	%d0-%d2/%a0-%a2,-(%sp)
+	jsr	flash_wait
+	movem.l	(%sp)+,%d0-%d2/%a0-%a2
+	tst.b	FB+0x47fab
+	rts
 h_txt0:	CC	txt0
 h_txt4:	CC	txt4
 h_txtscr:CC	txtscr

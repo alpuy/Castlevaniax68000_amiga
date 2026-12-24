@@ -41,8 +41,9 @@ def build(drax,hwlist,sym,hooks=True):
         elif P(a)==0x08390007 and P(a+4)==hw(0xe88001) and a+4 in rel: assert img[a+8] in(0x66,0x67); struct.pack_into('>H',img,a+8,0x4e71)
         elif struct.unpack_from('>H',img,a)[0]==0x4a39 and P(a+2)==hw(0xe88001) and a+2 in rel: assert img[a+6] in(0x6a,0x6b),hex(a); struct.pack_into('>H',img,a+6,0x4e71)
     for a in(0x17a8,0x17d6,0x182c,0x1f78c,0x1f798): W(a,0x4e71,0x4e71)       # el tic del juego corre entero al nivel 1
-    J(0x122,'h_idle')
+    assert P(0x128)==0x30390004; J(0x128,'h_idle')
     for a,s in((0x43694,'h_txt0'),(0x436d8,'h_txt4'),(0x20c7a,'h_txtscr')): J(a,s,0x4ef9)
+    assert P(0x42b40)==0x4a390004; J(0x42b40,'h_flash'); assert img[0x42b46:0x42b48]==b'\x66\xf8'     # destello: la logica espera a que el borrado vertical lo termine
     # escrituras en la VRAM grafica: apuntan las celdas cambiadas
     for a,s,w in((0x2860e,'g_cell',0x3200),(0x28af4,'g_cell8',0x0280),(0x1800e,'g_clr',0x7000),(0x3e86e,'g_rot',0x2800),(0x3ec88,'g_rot64',0x2800),(0x3eb88,'g_rotc',0x3805),(0x1a3a8,'g_col',0xec80),
         (0x38d2,'g_38d2',0x22c0),(0x4376a,'g_all0',0x41f9),(0x43788,'g_all0',0x41f9),(0x437a6,'g_all1',0x41f9),(0x60a0,'g_snow0',0x08b6),(0x60c0,'g_snow1',0x08f6)):

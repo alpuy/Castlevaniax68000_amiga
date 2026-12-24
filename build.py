@@ -52,7 +52,7 @@ def main():
     for n in ['DRA.X']+KEEP:
         q=b'' if n=='DRA.X' else f[n]; d+=n.encode().ljust(16,b'\0')+struct.pack('>II',o+len(body),len(q)); body+=q+bytes(-len(q)%4)
     fl=(d+bytes(24)).ljust(o,b'\0')+body; M=mkprog.M
-    im=bytearray(M['FILES'])+fl; im[0:len(p)]=p; im[M['ENG']:M['ENG']+len(e)]=e
+    assert M['FILES']+len(fl)<=M['CAPAS']; im=bytearray(M['FILES'])+fl; im[0:len(p)]=p; im[M['ENG']:M['ENG']+len(e)]=e
     rel=sorted(pr+[M['ENG']+x for x in er])
     pickle.dump(dict(im=bytes(im),rel=rel,sym=sym),open(B+'/port.pkl','wb')); print('programa %d, motor %d, ficheros %d KB, %d reubicaciones'%(len(p),len(e),len(fl)>>10,len(rel)))
 if __name__=='__main__': main()

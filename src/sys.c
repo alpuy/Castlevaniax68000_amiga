@@ -44,6 +44,7 @@ u32 iocs(u32 n,u32*r){                          /* r: d0-d7,a0-a6 */
     return 0; }
 
 /* ---- un tic del juego ---- */
+extern volatile u8 nowait; static u32 done,shown;
 void tick1(void){
     frames++;
     if(vec.vbl&&MFP[7]&0x20){ call_isr(vec.vbl); if(vec.tim&&MFP[9]&0x10&&MFP[0x1d]&7)call_isr(vec.tim); }
@@ -62,7 +63,7 @@ void raster_run(void){
         call_isr(vec.ras); if(v<0x228)raster_seg(v<0x28?0:(v-0x28)>>1);
         if(MFP[7]&0x80&&h<0)h=v+1; else if(!(MFP[7]&0x80))h=-1;
         s32 w=CR(9); if(w<=v)w=9999; v=w; } }
-static u32 done; u8 busy; static u32 shown;
+extern volatile u8 nowait; u8 busy;
 void tick_run(void){                            /* nivel 1 */
     u32 n=0;
     if(!vec.vbl){ done=ticks; return; }
@@ -70,7 +71,10 @@ void tick_run(void){                            /* nivel 1 */
         if(++n>4){ behind+=ticks-done; done=ticks; break; }      /* la maquina no da: el juego va mas lento */
         done++; tick1(); }
     if(frames-shown>=6){ shown=frames; render(); } }             /* carga larga en el bucle principal: que la imagen siga viva */
-void idle(void){ if(shown!=frames){ shown=frames; render(); } }
+void flash_wait(void){                          /* dentro de un tic: deja pasar un borrado vertical y lo ensena */
+    u32 t=ticks; while(t==ticks&&!nowait); done=ticks; frames++; if(vec.vbl)call_isr(vec.vbl); raster_run(); render(); shown=~0u; }
+u32 force;                                       /* pruebas: redibuja aunque no haya tic nuevo */
+void idle(void){ if(shown!=frames||force){ shown=frames; render(); } }
 
 /* ---- teclado y mandos ---- */
 static const u8 k2x[128]={                      /* tecla de la Amiga -> tecla del X68000 */

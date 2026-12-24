@@ -13,3 +13,5 @@
 #define S_TV    0x300000        /* E00000: 512 KB */
 #define ENG     0x380000        /* motor */
 #define FILES   0x480000        /* ficheros del juego */
+#define CAPAS   0x5a0000        /* capas en plumas, un byte por punto: frente, texto, fondos de fichas 0 y 1 (256 KB cada una) */
+#define MEMFIN  0x6a0000

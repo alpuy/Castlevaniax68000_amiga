@@ -24,21 +24,23 @@ u8 pdirty[256]; static u8 blend[65536];
 struct col { u16 r,g; };                        /* nibbles altos y bajos */
 static inline u32 mix(u32 a,u32 b){ return (((a>>11)+(b>>11))>>1)<<11|(((a>>6&31)+(b>>6&31))>>1)<<6|(((a>>1&31)+(b>>1&31))>>1)<<1; }
 static void setpen(u32 p,u16 c){ if(pcol[p]!=c){ pcol[p]=c; for(u32 i=0;i<3;i++); pdirty[p]=7; } }
-void e1_flush(void); static void ls1_change(u32,u16);
+void e1_flush(void); static void ls1_change(u32,u16),e1_remap(u32);
 static void pen_reset(void){ e1_flush(); npen=0; overflow=0; lastreset=frames; for(u32 i=0;i<512;i++)pen[i]=0; for(u32 i=0;i<16384;i++)((u32*)blend)[i]=0;
     lg[0]=ls[0]=0; for(u32 i=0;i<256;i++){ if(i)lg[i]=255; ls[i]=palc[256+i]?255:0; } ls[0]=palc[256]?255:0; }
+static u32 nearest(u16 c,u32*d_){ u32 best=1,bd=~0u; s32 r=c>>6&31,g=c>>11,b=c>>1&31;
+    for(u32 p=1;p<=npen;p++){ s32 x=(pcol[p]>>6&31)-r,y=(pcol[p]>>11)-g,z=(pcol[p]>>1&31)-b; u32 d=x*x*2+y*y*3+z*z; if(d<bd){bd=d;best=p;} }
+    *d_=bd; return best; }
 static u32 newpen(u16 c,u16 own){
     if(npen<254){ u32 p=++npen; powner[p]=own; setpen(p,c); pdirty[p]=7; return p; }
-    overflow=1; u32 best=1,bd=~0u; s32 r=c>>6&31,g=c>>11,b=c>>1&31;
-    for(u32 p=1;p<=254;p++){ s32 x=(pcol[p]>>6&31)-r,y=(pcol[p]>>11)-g,z=(pcol[p]>>1&31)-b; u32 d=x*x*2+y*y*3+z*z; if(d<bd){bd=d;best=p;} }
-    return best; }
-static u32 getpen(u32 i){ if(!pen[i])pen[i]=newpen(palc[i],i); if(i<256)lg[i]=pen[i]; else ls[i-256]=pen[i]; return pen[i]; }
-static u32 getblend(u32 a,u32 b){ if(!b)b=0; u32 k=a<<8|b; if(blend[k])return blend[k]; u32 p=newpen(mix(pcol[a],b?pcol[b]:0),0x200); if(powner[p]==0x200&&!overflow){pa[p]=a;pb[p]=b;} return blend[k]=p; }
+    overflow=1; return nearest(c,&(u32){0}); }
+static u32 getpen(u32 i){ if(!pen[i])pen[i]=newpen(palc[i],i); if(i<256){ if(i)lg[i]=pen[i]; } else ls[i-256]=pen[i]; return pen[i]; }
+static u32 getblend(u32 a,u32 b){ if(!b)b=0; u32 k=a<<8|b; if(blend[k])return blend[k]; u16 c=mix(pcol[a],b?pcol[b]:0); u32 d,p=nearest(c,&d); if(npen&&d<=(npen<120?5u:12u))return blend[k]=p;     /* una mezcla se conforma con un color casi igual */
+    p=newpen(c,0x200); if(powner[p]==0x200&&!overflow){pa[p]=a;pb[p]=b;} return blend[k]=p; }
 static void pal_update(void){
     static u16 last[512]; u32*a=(u32*)&VC(0),*b=(u32*)last; u32 ch=0; const u16*t0=tpal[sg[0].pal];
     if(overflow&&frames-lastreset>30){ pen_reset(); }
     for(u32 i=0;i<256;i++){ u32 v=a[i]; if(i>=128&&i<136)v=((u32*)t0)[i-128]; if(v==b[i])continue; b[i]=v; ch=1;
-        for(u32 j=i*2;j<i*2+2;j++){ u16 c=last[j]; if(palc[j]==c)continue; palc[j]=c; if(pen[j]&&powner[pen[j]]==j)setpen(pen[j],c); else if(pen[j])pen[j]=0;
+        for(u32 j=i*2;j<i*2+2;j++){ u16 c=last[j]; if(palc[j]==c)continue; palc[j]=c; if(pen[j]&&powner[pen[j]]==j)setpen(pen[j],c); else if(pen[j]){ pen[j]=0; e1_remap(j); }
             if(j>=256)ls1_change(j-256,c); if(j>=256)ls[j-256]=c?pen[j]?pen[j]:255:0; else if(j&&!pen[j])lg[j]=255; } }
     if(ch)for(u32 p=1;p<=npen;p++)if(powner[p]==0x200)setpen(p,mix(pcol[pa[p]],pb[p]?pcol[pb[p]]:0)); }
 
