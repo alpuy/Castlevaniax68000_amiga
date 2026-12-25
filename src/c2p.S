@@ -11,16 +11,30 @@
 	lsl.l	#\s,%d6
 	eor.l	%d6,\b
 	.endm
-| void c2p_rows(u8 *chunky, u8 *planes, u32 n): n filas
+| void c2p_rows(u8 *chunky, u8 *planes, u32 n): n filas de 256
+| void c2p_blk(u8 *chunky, u8 *planes, u32 n, u32 g, u32 salto): n filas de g grupos de 32 puntos; salto: puntos entre filas
 | 32 puntos: palabras 0-15 -> 8 longs. Mitades: (0,16) (4,20) (8,24) (12,28)
-c2p_rows:movem.l %d2-%d7/%a2-%a6,-(%sp)
+	.globl	c2p_blk
+c2p_rows:clr.l	-(%sp)
+	pea	8
+	move.l	20(%sp),-(%sp)
+	move.l	20(%sp),-(%sp)
+	move.l	20(%sp),-(%sp)
+	bsr.s	c2p_blk
+	lea	20(%sp),%sp
+	rts
+c2p_blk:movem.l %d2-%d7/%a2-%a6,-(%sp)
 	move.l	48(%sp),%a0
 	move.l	52(%sp),%a1
+	move.l	60(%sp),%d0
+	lsl.l	#2,%d0
+	neg.l	%d0
+	lea	640,%a6
+	add.l	%d0,%a6				| salto entre filas de planos
 	move.l	56(%sp),%d0
 	lsl.l	#3,%d0
-	move.l	%d0,-(%sp)
-	moveq	#8,%d0
-	move.l	%d0,-(%sp)
+	move.l	%d0,-(%sp)			| 4(sp) tras la siguiente
+	move.l	64(%sp),-(%sp)
 	lea	80*4(%a1),%a1
 	move.l	#0x0f0f0f0f,%d7
 	.balignw 4,0x4e71
@@ -108,9 +122,9 @@ c2p_rows:movem.l %d2-%d7/%a2-%a6,-(%sp)
 	addq.l	#4,%a1
 	subq.l	#1,(%sp)
 	bne	1b
-	moveq	#8,%d0
-	move.l	%d0,(%sp)
-	lea	640-32(%a1),%a1
+	move.l	68(%sp),(%sp)
+	add.l	72(%sp),%a0
+	add.l	%a6,%a1
 	subq.l	#8,4(%sp)
 	bne	1b
 	addq.l	#8,%sp

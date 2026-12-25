@@ -27,9 +27,9 @@ if __name__=='__main__':
     sec=int(sys.argv[1]);n=int(sys.argv[2]) if len(sys.argv)>2 else 4
     a=arranca(sec);a.wr(a.A('joyf'),b'\1\xf7')
     a.step(100)
-    e,ec,eb=(a.l_(k) for k in('e1frames','e1cpu','e1blits'));t,s,b,f=(a.l_(k) for k in('ticks','shownn','behind','frames'));a.prof[:]=0;a.prof_on.value=1 if len(sys.argv)>3 else 0
+    et=a.l_('e1tiles');e,ec,eb=(a.l_(k) for k in('e1frames','e1cpu','e1blits'));t,s,b,f=(a.l_(k) for k in('ticks','shownn','behind','frames'));a.prof[:]=0;a.prof_on.value=1 if len(sys.argv)>3 else 0
     for i in range(50*n):
         a.ww(GVAR(0xcf8),0);a.step(1,B+'/v%02d.png'%sec if i==50*n-1 else None,1)
     a.prof_on.value=0;a.prof[0]=0
-    print('fase',sec,'imagenes/s %.1f'%((a.l_('shownn')-s)/n),'tics/s %.1f'%((a.l_('frames')-f)/n),'nativas',a.l_('e1frames')-e,'cpu',a.l_('e1cpu')-ec,'blits',a.l_('e1blits')-eb,'cam',a.w(GVAR(0xaa4)),a.crash() or '')
+    print('fase',sec,'imagenes/s %.1f'%((a.l_('shownn')-s)/n),'tics/s %.1f'%((a.l_('frames')-f)/n),'nativas',a.l_('e1frames')-e,'cpu',a.l_('e1cpu')-ec,'blits',a.l_('e1blits')-eb,'fichas',a.l_('e1tiles')-et,'cam',a.w(GVAR(0xaa4)),a.crash() or '')
     if len(sys.argv)>3:perfil(a)

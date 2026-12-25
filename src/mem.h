@@ -16,4 +16,4 @@
 #define S_SND   0x40f000        /* sombra de los registros de sonido y DMA que toca */
 #define FILES   0x410000        /* ficheros del juego; detras, los ADPCM ya descomprimidos */
 #define CAPAS   0x5d0000        /* capas en plumas, un byte por punto: frente, texto, fondos de fichas 0 y 1 y la pagina de detras (256 KB cada una) */
-#define MEMFIN  0x710000
+#define MEMFIN  0x720000
