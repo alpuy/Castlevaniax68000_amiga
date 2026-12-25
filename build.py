@@ -1,20 +1,9 @@
 #!/usr/bin/env python3
-"""build.py <disco1.dim|zip> <disco2.dim|zip>: extrae los ficheros del juego, compila el motor y genera build/"""
-import sys,os,struct,subprocess,zipfile,io
+"""build.py [disco1.dim|zip disco2.dim|zip] [--parche]: extrae los ficheros del juego (la primera vez), compila el motor y genera build/;
+con --parche rehace tambien parche/ y html/"""
+import sys,os,struct,subprocess
 R=os.path.dirname(os.path.abspath(__file__)); B=R+'/build'; os.makedirs(B,exist_ok=True); sys.path.insert(0,R+'/tools')
-import mkprog
-def dim(b):
-    if b[:2]==b'PK': z=zipfile.ZipFile(io.BytesIO(b)); b=z.read(z.namelist()[0])
-    d=b[256:];S=1024;fat=d[S:3*S];o={}
-    def nxt(c): v=fat[c*3//2]|fat[c*3//2+1]<<8; return v>>4 if c&1 else v&0xfff
-    for i in range(5*S,11*S,32):
-        e=d[i:i+32]
-        if e[0]==0: break
-        if e[0]==0xe5 or e[11]&0x18: continue
-        n=(e[:8].rstrip()+b'.'+e[8:11].rstrip()).decode('latin1').upper(); c,s=struct.unpack('<HI',e[26:32]); q=b''
-        while 2<=c<0xff0: a=(11+c-2)*S;q+=d[a:a+S];c=nxt(c)
-        o[n]=q[:s]
-    return o
+import mkprog,dim,mkbps
 def sh(c):
     r=subprocess.run(c,shell=True,cwd=R,capture_output=True,text=True)
     if r.returncode: print(r.stderr[-4000:])
@@ -40,21 +29,38 @@ def engine(srcs=SRC,extra=''):
         p=l.split()
         if len(p)==3: v=int(p[0],16); sym[p[2]]=v-0x10000000 if v>=0x10000000-0x100 else v
     return bytes(a),rel,sym
-KEEP=['SAVEDATA.DRA','CI_0.FON','MAP.DAT','ENDING.DAT','TITLE_S.DAT','TITLE_V.DAT']+['BLK%d_%s.DAT'%(i,c) for i in range(9) for c in 'SV']
-KEEP+=['SOUND_BG.DAT','SOUND_SE.DAT','TABLE_BG.DAT','VOICE_SE.DAT','VOICE_BG.DAT']+['ADPCM_%s.DAT'%x for x in('BG','SE','01','04','05','06','08')]
+KEEP=dim.LISTA[3:]
+def loader():
+    P='m68k-linux-gnu-'; sh(f'{P}gcc -c -Isrc src/loader.S -o build/o/loader.o && {P}ld -Ttext=0 --no-warn-rwx-segments -o build/loader.elf build/o/loader.o && {P}objcopy -O binary build/loader.elf build/loader.bin')
+    c=open(B+'/loader.bin','rb').read(); c+=bytes(-len(c)%4); w=len(c)//4; open(B+'/Dracula','wb').write(struct.pack('>8I',0x3f3,0,1,0,0,w,0x3e9,w)+c+struct.pack('>I',0x3f2))
+def dat(p,e,k,fl,rel,save):
+    """dracula.dat: cabecera, programa, motor, KMDRV, ficheros y tabla de reubicacion"""
+    r=bytearray();a=0
+    for x in rel: d=x-a; assert d>0 and not d&1; a=x; r+=bytes([d>>1]) if d<512 else b'\0'+struct.pack('>I',d>>1)
+    r+=bytes(5); assert len(p)<=0x408000-0x3b0000 and mkprog.M['FILES']+len(fl)<=0x5a0000 and 0x5a0000+len(r)<=mkprog.M['CAPAS']
+    return b'DRA1'+struct.pack('>7I',len(p),len(e),len(k),len(fl),len(r),mkprog.M['FILES']+save,0)+bytes(p)+e+bytes(k)+fl+r
+def parche(D,f,p,e,k,cab):
+    """parche/ y html/: lo que se distribuye, sin material del juego"""
+    src=b''; at={}
+    for n in dim.LISTA: at[n]=len(src); src+=f[n]
+    q=32+p+e; T=[(32,at['DRA.X']+64,p),(q,at['KMDRV.X']+64,0x1c14),(q+0x1c14,at['YUSEN_TB.DAT'],len(f['YUSEN_TB.DAT']))]; z=0x1c14+len(f['YUSEN_TB.DAT']); T.append((q+z,at['KMDRV.X']+64+z,0x58d6-z)); q+=k+cab
+    for n in KEEP: T.append((q,at[n],len(f[n]))); q+=len(f[n])+3&~3
+    open(R+'/parche/dracula_amiga.bps','wb').write(mkbps.crea(src,D,T)); open(R+'/parche/Dracula','wb').write(open(B+'/Dracula','rb').read())
+    sh('python3 tools/icon.py parche/Dracula.info --png build/icono.png && python3 tools/mkhtml.py')
 def main():
-    if len(sys.argv)>2:
-        f={}
-        for a in sys.argv[1:3]: f.update(dim(open(a,'rb').read()))
+    if len(sys.argv)>2 and sys.argv[2][0]!='-':
+        f=dim.ficheros(sys.argv[1:3])
         import pickle; pickle.dump(f,open(B+'/files.pkl','wb'))
     import pickle; f=pickle.load(open(B+'/files.pkl','rb'))
     hl=[tuple(int(x,16) for x in l.split()) for l in open(R+'/src/hwlist.txt')]
     e,er,sym=engine(); p,pr=mkprog.build(f['DRA.X'],hl,sym); k,kr=mkprog.kmdrv(f,sym)
-    d=b'';o=(len(KEEP)+3)*24;body=b''
+    d=b'';o=(len(KEEP)+3)*24;body=b'';save=o
     for n in ['DRA.X']+KEEP:
         q=b'' if n=='DRA.X' else f[n]; d+=n.encode().ljust(16,b'\0')+struct.pack('>II',o+len(body),len(q)); body+=q+bytes(-len(q)%4)
     fl=(d+bytes(24)).ljust(o,b'\0')+body; M=mkprog.M
     assert M['FILES']+len(fl)<=M['CAPAS']; im=bytearray(M['FILES'])+fl; im[0:len(p)]=p; im[M['ENG']:M['ENG']+len(e)]=e; im[M['KMD']:M['KMD']+len(k)]=k
     rel=sorted(pr+kr+[M['ENG']+x for x in er])
+    loader(); assert KEEP[0]=='SAVEDATA.DRA'; D=dat(p,e,k,fl,rel,save); open(B+'/dracula.dat','wb').write(D)
+    if '--parche' in sys.argv: parche(D,f,len(p),len(e),len(k),o)
     pickle.dump(dict(im=bytes(im),rel=rel,sym=sym),open(B+'/port.pkl','wb')); print('programa %d, motor %d, ficheros %d KB, %d reubicaciones'%(len(p),len(e),len(fl)>>10,len(rel)))
 if __name__=='__main__': main()

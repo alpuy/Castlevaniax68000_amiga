@@ -48,6 +48,7 @@ def build(drax,hwlist,sym,hooks=True):
     for a,s,w in((0x2860e,'g_cell',0x3200),(0x28af4,'g_cell8',0x0280),(0x1800e,'g_clr',0x7000),(0x3e86e,'g_rot',0x2800),(0x3ec88,'g_rot64',0x2800),(0x3eb88,'g_rotc',0x3805),(0x1a3a8,'g_col',0xec80),
         (0x38d2,'g_38d2',0x22c0),(0x4376a,'g_all0',0x41f9),(0x43788,'g_all0',0x41f9),(0x437a6,'g_all1',0x41f9),(0x60a0,'g_snow0',0x08b6),(0x60c0,'g_snow1',0x08f6)):
         assert struct.unpack_from('>H',img,a)[0]==w,(hex(a),hex(struct.unpack_from('>H',img,a)[0])); J(a,s)
+    assert img[0x43e7e:0x43e80]==b'\x66\xf4'; img[0x43e7f]=0xf6        # fallo del original: si el bucle principal va retrasado sale por un 'move (a7)+' de mas y se estrella
     W(0x18112,0x4e45,0x4e71); W(0x1a8fe,0x4e46)
     for a in range(0x1a92e,0x1a96c,20): assert struct.unpack_from('>H',img,a)[0]==0x34b2; W(a,0x4e47,0x4e71)
     return img,sorted(rel)
