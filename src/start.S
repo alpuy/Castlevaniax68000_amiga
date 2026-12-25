@@ -38,7 +38,7 @@ machine:.long	0				| +8: opciones
 	move.l	#trap0,0x80(%a0)
 	move.l	#trap1,0x84(%a0)
 	move.l	#trapz,0x88(%a0)
-	move.l	#trapz,0x8c(%a0)
+	move.l	#trap3,0x8c(%a0)
 	move.l	#trapz,0x90(%a0)
 	move.l	#t_copy,0x94(%a0)
 	move.l	#t_dot,0x98(%a0)
@@ -176,10 +176,6 @@ int1:	move.w	#0x0004,CUSTOM+0x9c
 	rte
 int2:	movem.l	%d0-%d1/%a0-%a1,-(%sp)
 	jsr	ports_int
-	movem.l	(%sp)+,%d0-%d1/%a0-%a1
-	rte
-int4:	movem.l	%d0-%d1/%a0-%a1,-(%sp)
-	jsr	audio_int
 	movem.l	(%sp)+,%d0-%d1/%a0-%a1
 	rte
 int6:	tst.b	0xbfdd00			| 55,46 veces por segundo: un tic del juego

@@ -12,6 +12,8 @@
 #define S_GV    0x100000        /* C00000: 2 MB */
 #define S_TV    0x300000        /* E00000: 512 KB */
 #define ENG     0x380000        /* motor */
-#define FILES   0x480000        /* ficheros del juego */
-#define CAPAS   0x5a0000        /* capas en plumas, un byte por punto: frente, texto, fondos de fichas 0 y 1 y la pagina de detras (256 KB cada una) */
-#define MEMFIN  0x6e0000
+#define KMD     0x408000        /* KMDRV.X, el controlador de sonido del juego */
+#define S_SND   0x40f000        /* sombra de los registros de sonido y DMA que toca */
+#define FILES   0x410000        /* ficheros del juego; detras, los ADPCM ya descomprimidos */
+#define CAPAS   0x5d0000        /* capas en plumas, un byte por punto: frente, texto, fondos de fichas 0 y 1 y la pagina de detras (256 KB cada una) */
+#define MEMFIN  0x710000

@@ -5,4 +5,4 @@ SECTIONS{
  _etext = ALIGN(4);
  .bss ALIGN(4) (NOLOAD) : { __bss = .; *(.bss*) *(COMMON) . = ALIGN(4); __ebss = .; }
 }
-ASSERT(__ebss < FBASE + 0x480000,"motor grande")
+ASSERT(__ebss < FBASE + 0x408000,"motor grande")

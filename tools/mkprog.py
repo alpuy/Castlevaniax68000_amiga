@@ -51,6 +51,30 @@ def build(drax,hwlist,sym,hooks=True):
     W(0x18112,0x4e45,0x4e71); W(0x1a8fe,0x4e46)
     for a in range(0x1a92e,0x1a96c,20): assert struct.unpack_from('>H',img,a)[0]==0x34b2; W(a,0x4e47,0x4e71)
     return img,sorted(rel)
+def kmdrv(f,sym):
+    """KMDRV.X: mismo codigo; las escrituras al YM2151 van al sintetizador y el resto del hardware a memoria sombra"""
+    img,rel,text,data,bss=hu(f['KMDRV.X']); b=img[:0x58d6]+bytes(10); K=M['KMD']; S=M['S_SND']; o={}
+    y=f['YUSEN_TB.DAT']; b[0x1c14:0x1c14+len(y)]=y
+    P=lambda a:struct.unpack_from('>I',b,a)[0]
+    for a in rel:
+        if a+4<=0x58d6: o[a]=P(a)+K
+    for a in range(0x1950,0x5702,2):
+        v=P(a)
+        if a in o: continue
+        if v>>16 in(0xe8,0xe9,0xea,0xe0) and v>>8 in(0xe840,0xe920,0xe9a0,0xe880,0xe0ff,0xeafa,0xe900): o[a]=S+{0xe840:0,0xe920:1,0xe9a0:2,0xe880:3,0xe0ff:4,0xeafa:5,0xe900:6}[v>>8]*256+(v&255)
+        elif struct.unpack_from('>H',b,a-2)[0]==0x4a39 and v==0xcbc: o[a]=K+0x58d8        # tipo de CPU que guarda el IOCS: 0
+        elif v in(0xc32,0x9da): o[a]=S+0x700+(v&15)
+    def W(a,*w):
+        struct.pack_into('>%dH'%len(w),b,a,*w)
+        for k in range(a-2,a+2*len(w),2): o.pop(k,None)
+    def J(a,s): W(a,0x4ef9,0,0); o[a+2]=sym[s]
+    for a in(0x5354,0x5376,0x53e0): assert P(a)>>16==0x4a14; J(a,'h_fm')
+    for a in(0x539a,0x53bc): assert P(a)>>16==0x4a14; J(a,'h_fm2')
+    W(0x2d46,0x4e75); W(0x240a,0x6000,0x25ec-0x240c); W(0x22d8,0x6000,0x22e2-0x22da)   # sin esperas, sin DMA de ADPCM (la muestra pedida queda en 1764), sin IOCS
+    W(0x290c,0x23c9,0,0); o[0x290e]=K+0x1764; W(0x2912,0x13fc,1,0,0); o[0x2916]=K+0x16f6; W(0x291a,0x6000,0x29f8-0x291c)
+    b[0x16f8]=1; b[0x16f9]=b[0x16fa]=0
+    for a,v in o.items(): struct.pack_into('>I',b,a,v)
+    return b,[K+a for a in o]
 def lista():
     """genera src/hwlist.txt: posiciones de DRA.X con direcciones de hardware (solo para desarrollo; usa el analisis del port de Mega Drive)"""
     sys.path.insert(0,os.environ['DRA_ROOT']+'/tools'); import cand,dradis as D

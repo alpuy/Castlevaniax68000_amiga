@@ -13,6 +13,8 @@ static struct fil*ffind(const char*n){
     if(n[1]==':')n+=2; if(*n=='\\')n++;
     for(struct fil*f=DIR;f->n[0];f++){ u32 i=0; for(;;i++){ u8 a=n[i],b=f->n[i]; if(a==' ')a=0; if(a>='a'&&a<='z')a-=32; if(a!=b)break; if(!a)return f; } }
     return 0; }
+u8*ffile(const char*n,u32*len){ struct fil*f; if(n){ f=ffind(n); *len=f->len; return FB+FILES+f->off; }     /* sin nombre: el final de los ficheros */
+    u32 e=0; for(f=DIR;f->n[0];f++)if(f->off+f->len>e)e=f->off+f->len; return FB+FILES+(e+3&~3); }
 static void cpy(u8*d,const u8*s,u32 n){ if(!(((u32)d|(u32)s)&3))for(;n>=4;n-=4){ *(u32*)d=*(const u32*)s; d+=4;s+=4; } while(n--)*d++=*s++; }
 u32 dos(u32 fn,u8*a){
     switch(fn){
@@ -112,4 +114,4 @@ void engine_init(void){
     video_init(); snd_init();
     *(volatile u8*)0xbfee01=0; *(volatile u8*)0xbfed01=0x88; HWR(0x34)=0xc000;
     *(volatile u8*)0xbfd400=12791&255; *(volatile u8*)0xbfd500=12791>>8; *(volatile u8*)0xbfde00=0x11; *(volatile u8*)0xbfdd00=0x81;   /* 709379/12791 = 55,46 Hz */
-    HWR(0x9a)=0xe02c; }                         /* maestro, exterior (CIA-B), VBLANK, puertos, SOFT */
+    HWR(0x9a)=0xe42c; }                         /* maestro, voz 3 de audio, exterior (CIA-B), VBLANK, puertos, SOFT */

@@ -20,11 +20,12 @@ def sh(c):
     if r.returncode: print(r.stderr[-4000:])
     if r.returncode: sys.exit(1)
     return r.stdout
-SRC=['start.S','c2p.S','ganchos.S','blit.S','sys.c','video.c','snd0.c']
+SRC=['start.S','c2p.S','ganchos.S','blit.S','sys.c','video.c','opm.c','snd.S']
 def engine(srcs=SRC,extra=''):
+    import mksint; mksint.gen(B+'/sinttab.h')
     P='m68k-linux-gnu-'; os.makedirs(B+'/o',exist_ok=True); ps=[]
     for s in srcs:
-        ps.append(subprocess.Popen(f'{P}gcc -g -m68030 -mtune=68030 -O2 -ffreestanding -fno-pic -fno-builtin -fomit-frame-pointer -fno-tree-loop-distribute-patterns -Wall -Wno-parentheses -Wno-array-bounds -Wno-unused-function -Wno-misleading-indentation -DFB=FBASE {extra} -Isrc -c src/{s} -o build/o/{s}.o',shell=True,cwd=R))
+        ps.append(subprocess.Popen(f'{P}gcc -g -m68030 -mtune=68030 -O2 -ffreestanding -fno-pic -fno-builtin -fomit-frame-pointer -fno-tree-loop-distribute-patterns -Wall -Wno-parentheses -Wno-array-bounds -Wno-unused-function -Wno-misleading-indentation -DFB=FBASE {extra} -Isrc -Ibuild -c src/{s} -o build/o/{s}.o',shell=True,cwd=R))
     if any([p.wait() for p in ps]): sys.exit(1)
     out=[]
     for k,b in ((0,0x10000000),(1,0x20000000)):
@@ -40,6 +41,7 @@ def engine(srcs=SRC,extra=''):
         if len(p)==3: v=int(p[0],16); sym[p[2]]=v-0x10000000 if v>=0x10000000-0x100 else v
     return bytes(a),rel,sym
 KEEP=['SAVEDATA.DRA','CI_0.FON','MAP.DAT','ENDING.DAT','TITLE_S.DAT','TITLE_V.DAT']+['BLK%d_%s.DAT'%(i,c) for i in range(9) for c in 'SV']
+KEEP+=['SOUND_BG.DAT','SOUND_SE.DAT','TABLE_BG.DAT','VOICE_SE.DAT','VOICE_BG.DAT']+['ADPCM_%s.DAT'%x for x in('BG','SE','01','04','05','06','08')]
 def main():
     if len(sys.argv)>2:
         f={}
@@ -47,12 +49,12 @@ def main():
         import pickle; pickle.dump(f,open(B+'/files.pkl','wb'))
     import pickle; f=pickle.load(open(B+'/files.pkl','rb'))
     hl=[tuple(int(x,16) for x in l.split()) for l in open(R+'/src/hwlist.txt')]
-    e,er,sym=engine(); p,pr=mkprog.build(f['DRA.X'],hl,sym)
+    e,er,sym=engine(); p,pr=mkprog.build(f['DRA.X'],hl,sym); k,kr=mkprog.kmdrv(f,sym)
     d=b'';o=(len(KEEP)+3)*24;body=b''
     for n in ['DRA.X']+KEEP:
         q=b'' if n=='DRA.X' else f[n]; d+=n.encode().ljust(16,b'\0')+struct.pack('>II',o+len(body),len(q)); body+=q+bytes(-len(q)%4)
     fl=(d+bytes(24)).ljust(o,b'\0')+body; M=mkprog.M
-    assert M['FILES']+len(fl)<=M['CAPAS']; im=bytearray(M['FILES'])+fl; im[0:len(p)]=p; im[M['ENG']:M['ENG']+len(e)]=e
-    rel=sorted(pr+[M['ENG']+x for x in er])
+    assert M['FILES']+len(fl)<=M['CAPAS']; im=bytearray(M['FILES'])+fl; im[0:len(p)]=p; im[M['ENG']:M['ENG']+len(e)]=e; im[M['KMD']:M['KMD']+len(k)]=k
+    rel=sorted(pr+kr+[M['ENG']+x for x in er])
     pickle.dump(dict(im=bytes(im),rel=rel,sym=sym),open(B+'/port.pkl','wb')); print('programa %d, motor %d, ficheros %d KB, %d reubicaciones'%(len(p),len(e),len(fl)>>10,len(rel)))
 if __name__=='__main__': main()
