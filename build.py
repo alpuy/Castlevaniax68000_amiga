@@ -10,7 +10,7 @@ def sh(c):
     if r.returncode: sys.exit(1)
     return r.stdout
 SRC=['start.S','c2p.S','ganchos.S','blit.S','sys.c','video.c','opm.c','snd.S']
-def engine(srcs=SRC,extra=''):
+def engine(srcs=SRC,extra=os.environ.get('EXTRA','')):
     import mksint; mksint.gen(B+'/sinttab.h')
     P='m68k-linux-gnu-'; os.makedirs(B+'/o',exist_ok=True); ps=[]
     for s in srcs:

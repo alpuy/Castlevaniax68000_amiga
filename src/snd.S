@@ -107,7 +107,8 @@ opgen:	movem.l	%d2-%d7/%a2-%a3,-(%sp)
 	and.w	%d4,%d1
 	move.w	(%a2,%d1.w*2),%d1
 	muls.w	%d5,%d1
-	asr.l	%d3,%d1
+	add.l	%d1,%d1
+	swap	%d1
 	add.w	%d6,%d0
 	move.w	%d1,(%a0)+
 	dbra	%d7,1b
@@ -116,7 +117,8 @@ opgen:	movem.l	%d2-%d7/%a2-%a3,-(%sp)
 	lsr.w	#6,%d1
 	move.w	(%a2,%d1.w*2),%d1
 	muls.w	%d5,%d1
-	asr.l	%d3,%d1
+	add.l	%d1,%d1
+	swap	%d1
 	add.w	%d6,%d0
 	move.w	%d1,(%a0)+
 	dbra	%d7,3b
@@ -133,7 +135,8 @@ opgen:	movem.l	%d2-%d7/%a2-%a3,-(%sp)
 	and.w	%d4,%d1
 	move.w	(%a2,%d1.w*2),%d1
 	muls.w	%d5,%d1
-	asr.l	%d3,%d1
+	add.l	%d1,%d1
+	swap	%d1
 	add.w	%d6,%d0
 	add.w	%d1,(%a0)+
 	dbra	%d7,6b
@@ -142,7 +145,8 @@ opgen:	movem.l	%d2-%d7/%a2-%a3,-(%sp)
 	lsr.w	#6,%d1
 	move.w	(%a2,%d1.w*2),%d1
 	muls.w	%d5,%d1
-	asr.l	%d3,%d1
+	add.l	%d1,%d1
+	swap	%d1
 	add.w	%d6,%d0
 	add.w	%d1,(%a0)+
 	dbra	%d7,7b

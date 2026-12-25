@@ -10,7 +10,7 @@ def arranca(sec,cpu=C_):
         if G(0xca4)==9:break
         a.step(2)
     a.step(20);return a
-def perfil(a,n=22):
+def perfil(a,n=45):
     S=sorted((v-BASE,k) for k,v in a.syms.items() if BASE+0x380000<=v<BASE+0x480000);import bisect,collections
     K=[v for v,_ in S];c=collections.Counter();t=0
     for i in np.nonzero(a.prof)[0]:
@@ -22,6 +22,7 @@ def perfil(a,n=22):
     for x,l in zip(ad,o):L[l.split(' ')[0].split('/')[-1]]+=int(a.prof[(x+BASE)//2])
     print('   ',' '.join('%s=%.1f'%(l,100*v/t) for l,v in L.most_common(40)))
     top=np.argsort(a.prof)[::-1][:12];print('   ',[(hex(int(i)*2-BASE),round(100*int(a.prof[i])/t,1)) for i in top])
+    J=sum(v for k,v in c.items() if k.startswith('juego'));print('    juego %.1f%% motor %.1f%% otro %.1f%%'%(100*J/t,100*(t-J-c['otro'])/t,100*c['otro']/t))
     for k,v in c.most_common(n):print('   %5.1f%% %s'%(100*v/t,k))
 if __name__=='__main__':
     sec=int(sys.argv[1]);n=int(sys.argv[2]) if len(sys.argv)>2 else 4

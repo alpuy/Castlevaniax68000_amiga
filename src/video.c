@@ -131,6 +131,7 @@ static u32 fixline(const struct seg*s,u32 y){     /* da pluma a los indices nuev
     return 0; }
 
 /* ---- pantalla: tres imagenes; la lista del copper de cada una se rehace al dibujarla ---- */
+static u32 ultima=9;                            /* la ultima imagen entregada */
 #define PIC(i) ((u8*)chipbase+(i)*0x32000)     /* 640x320, 8 planos entrelazados */
 #define HUD(i) ((u8*)chipbase+0x96000+(i)*0x5000)       /* 32 lineas del marcador, mismo paso; la imagen empieza en el byte 4 */
 #define COP(i) (chipbase+0xa5000+(i)*0x1000)
@@ -192,13 +193,12 @@ static void copend(void){
 static void segcols(void){ copbegin(back); cwrap=0; curpal=sg[0].pal; for(u32 i=1;i<nsg;i++)segpal(&sg[i],sg[i].y); copend(); }
 void render(void){
     if(!nsg)return;
-    while(ready>=0);                            /* la anterior aun no se ha mostrado */
-    while(bq_run);
-    while(ready>=0);
-    back=0; while(back==front)back++;
+    /* triple bufer: una imagen se ve, otra la termina el blitter (o espera su turno) y esta se prepara en la tercera */
+    back=0; while(back==front||back==ultima)back++;
     pal_update(); if(GVAR(BSS0+0xca4)==9)vist[back]=0;      /* el motor nativo puede dejarla a medias */
     { const u16*b=tpal[sg[0].pal]; for(u32 k=0;k<16;k++)ls[k]=b[k]?pen[256+k]?pen[256+k]:255:0; }     /* el cuadro anterior pudo acabar con la paleta de otra franja */
     if(native())return;
+    while(bq_run); while(ready>=0);
     e1ok=0; for(u32 i=0;i<PROWS*PCOLS;i++)((u32*)sig[back])[i]=0; for(u32 i=0;i<4;i++)hsig[back][i]=0;
     splane(256); vx=32; vy=16; copbegin(back); cwrap=0; curpal=sg[0].pal;
     u32 i=0; const struct seg*s=sg;
@@ -207,4 +207,4 @@ void render(void){
         rowline(s,y);
         if((y&7)==7)ochol(y-7); }
     vist[back]=1;
-    copend(); ready=back; }
+    copend(); ultima=back; ready=back; }

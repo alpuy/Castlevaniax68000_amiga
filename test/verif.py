@@ -29,6 +29,7 @@ for k in range(n):
         if a.crash():print('fase',sec,a.crash());sys.exit()
     a.ww('lock',-1);espera(0);a.step(60)
     if G(0xca4)!=9:a.ww('lock',0);continue
+    a.wr(a.A('force'),b'\0\0\0\1');espera(3);a.wr(a.A('force'),bytes(4));a.step(12)      # el juego pudo escribir algo tras empezar la ultima imagen
     e=a.l_('e1frames');u=foto();q0=estado();zona.add(G(0xaa4)>>8)
     c=a.l_('e1ok');a.wr(a.A('e1on'),bytes(4));a.wr(a.A('force'),b'\0\0\0\1');p=espera(2);v=foto();q1=estado()
     a.wr(a.A('force'),bytes(4));a.step(12);a.wr(a.A('e1on'),b'\0\0\0\1');a.ww('lock',0)

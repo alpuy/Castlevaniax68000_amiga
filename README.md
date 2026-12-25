@@ -52,12 +52,14 @@ Probado solo en emulador (PUAE con precisión de ciclos y FS-UAE), nunca en una 
 
 | Fase (número interno) | 68030 a 28 MHz | 68020 a 14 MHz |
 |---|---|---|
-| 0 | 13 | 13 |
-| 1 | 24 | 11 |
-| 3 | 8 | 4 |
-| 4 (la más pesada) | 3 | 1,5, y a cámara lenta |
-| 12 | 5 | 1,5, y a cámara lenta |
-| 22 | 42 | sin medir |
+| 0 | 21 | 16 |
+| 1 | 35 | 8 |
+| 3 | 14 | 8 |
+| 4 | 8 | 3, y a cámara lenta |
+| 6 | 24 | 14 |
+| 12 | 10 | 2,5, y a cámara lenta |
+| 14 | 10 | 2, y a cámara lenta |
+| 22 | 50 | 34 |
 
 - Fallo conocido: en FS-UAE con `cpu = 68030` (núcleo con MMU) **y** memoria Zorro III, el arranque se cuelga casi
   siempre en el logotipo. Con `68030-NOMMU`, 68020 o 68040 y la misma memoria, o con 68030 y 8 MB de fast normal, no
@@ -81,5 +83,6 @@ Rehace `parche/` y `html/`. `build/` contiene material del juego y está excluid
 | `tools/` | Adaptación del programa original, parche y parcheadores |
 | `test/` | Comparación con una X68000 emulada, velocidad, sonido, mandos y estabilidad |
 
-`src/nativo.c` dibuja las fases con desplazamiento por hardware y blitter, y deja a la CPU solo las celdas que
-mezclan varias capas; `src/video.c` compone cualquier otra pantalla línea a línea.
+`src/nativo.c` dibuja las fases con desplazamiento por hardware y blitter, y deja a la CPU las celdas translúcidas y pocas
+más. Hay triple búfer: una imagen se ve, otra la termina el blitter y la tercera la prepara la CPU mientras tanto.
+`src/video.c` compone cualquier otra pantalla línea a línea. `test/blits.py` muestra en qué se va el tiempo del blitter.
