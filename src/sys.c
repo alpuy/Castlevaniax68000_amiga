@@ -1,7 +1,7 @@
 /* Lo que el juego espera del X68000: IOCS, DOS, interrupciones, teclado */
 #include "eng.h"
 static struct { u32 vbl,tim,ras,hbl; } vec;
-static u8 keys[16],pausa; static u16 joy=0xff;      /* matriz del teclado del X68000 y palanca (activa a 0) */
+static u8 keys[16],pausa; static volatile u8 joyl; static u16 joy=0xff;      /* matriz del teclado del X68000 y palanca (activa a 0) */
 u32 frames,behind; extern void raster_run(void),render(void);
 
 /* ---- ficheros: ya estan en memoria ---- */
@@ -38,7 +38,7 @@ u32 iocs(u32 n,u32*r){                          /* r: d0-d7,a0-a6 */
     switch(n){
     case 4: return keys[d1&15]|((d1&15)?0:pausa&3?2:0);          /* ESC: pausa */
     case 0x4e: return 2;
-    case 0x3b: return (d1&0xffff)?0xff:joy&0xff;
+    case 0x3b: { if(d1&0xffff)return 0xff; u32 v=joy&~joyl&0xff; joyl=0; return v; }       /* con lo pulsado desde la lectura anterior */
     case 0x10: { static const u8 t[18]={0,0x2d,0,4,0,6,0,0x26,2,0x37,0,5,0,0x28,2,0x28,0,0x1b}; u8*c=P8(S_CRTC); for(u32 i=0;i<18;i++)c[i]=t[i]; c[0x28]=1;c[0x29]=0x10; VC(0x400)=1;VC(0x500)=0x21e4; break; }
     case 0x6c: vec.vbl=a1; if(a1)MFP[7]|=0x20; else MFP[7]&=~0x20; break;
     case 0x6b: vec.tim=a1; if(a1)MFP[9]|=0x10,MFP[0x1d]|=1; else MFP[9]&=~0x10; break;
@@ -112,7 +112,7 @@ void read_joy(void){                            /* puerto 2; los dos botones de 
         cd32=(b&0x180)==0x080; if(cd32){ b=~b; r&=~0x60; if(b&(2|4))r|=0x40; if(b&(1|8))r|=0x20; ps=b>>6&1; } }
 fin:pausa=pausa&~2|ps<<1; HWR(0x34)=0xf000;
     r|=kj; if(*(u16*)(FB+0x472ee)!=9)r=r&0x9f|(r&0x20)<<1|(r&0x40)>>1;        /* en los menus el boton 1 confirma */
-    joy=0xff&~r; if(joyf)joy=joyf&255; }
+    joy=0xff&~r; if(joyf)joy=joyf&255; joyl|=~joy; }
 
 /* ---- DMA de texto (copias de linea del CRTC) ---- */
 static void tclr(u32 a,u32 b){ for(u32 p=0;p<4;p++)clr(S_TV+p*0x20000+a,b-a); }

@@ -1,0 +1,32 @@
+Akumajou Dracula (X68000, Konami 1993) para Amiga 1200
+======================================================
+
+Copia la carpeta entera al disco duro y arranca Dracula con doble clic o
+desde el Shell. dracula.dat tiene que estar al lado del programa.
+
+Hace falta: chipset AGA, 68020 o superior, 2 MB de chip RAM, Kickstart 3.0
+o posterior y 8 MB de memoria fast en una pieza, casi libres. Con un 68020
+a 14 MHz funciona, pero lento; se recomienda un 68030 o mejor.
+
+El programa apaga el sistema y no vuelve a Workbench. Para salir, reinicia
+con Ctrl-Amiga-Amiga. La carga tarda unos segundos.
+
+Controles
+  Joystick en el puerto 2     mover, agacharse, subir escaleras
+  Boton 1                     latigo   (en los menus: aceptar)
+  Boton 2                     salto
+  Boton 3                     pausa
+  Mando de CD32               rojo latigo, azul salto, Play pausa
+  Arriba + latigo             arma especial
+Con el teclado
+  Cursores                    mover
+  Ctrl o Alt izquierda        latigo
+  Espacio o Alt derecha       salto
+  Esc, P o Intro              pausa
+TRIGGER FLIP, en la pantalla de jugadores, cambia los botones entre si.
+
+Partidas
+  SAVE, en GAME OVER, guarda la partida. Como el sistema esta apagado, la
+  partida se queda en memoria y pasa al disco (SAVEDATA.DRA) la proxima vez
+  que arranques Dracula: reinicia con Ctrl-Amiga-Amiga y ejecutalo otra vez
+  antes de apagar la maquina.

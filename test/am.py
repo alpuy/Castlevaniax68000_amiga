@@ -1,7 +1,7 @@
 # arnes de la A1200 (PUAE): arranca, inyecta el programa en RAM, lee memoria, perfila
 import sys,struct,os,pickle,ctypes as C,numpy as np
 T=os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0,T); from lr import *
-B=os.path.abspath(T+'/../build'); UAE=os.environ.get('PUAE','/home/user/work/emu/libretro-uae/puae_libretro.so'); BASE=0x200000
+B=os.path.abspath(T+'/../build'); UAE=os.environ.get('PUAE','/home/user/work/emu/libretro-uae/puae_libretro.so'); BASE=int(os.environ.get('BASE','0x200000'),16)
 OPT={'puae_model':b'A1200','puae_video_standard':b'PAL','puae_cpu_compatibility':b'exact','puae_video_resolution':b'lores','puae_video_vresolution':b'single','puae_crop':b'disabled','puae_floppy_speed':b'0','puae_floppy_sound':b'100','puae_immediate_blits':b'false','puae_kickstart':b'auto','puae_sound_filter':b'off','puae_vkbd_transparency':b'0%','puae_statusbar':b'bottom','puae_use_whdload':b'disabled','puae_gfx_framerate':b'disabled'}
 class Amiga(Core):
     def __init__(s,adf=None,**o):
@@ -41,7 +41,7 @@ class Amiga(Core):
         else:sys.stderr.write('no arranca');os._exit(1)
         C.CDLL(None).fflush(None);os.dup2(s.o1,1);os.close(s.o1)
         fm=[k for k in s.sy if 'fastmem' in k.lower()]
-        for k in('fastmem_bank','fastmem_nojit_bank'):
+        for k in('fastmem_bank','fastmem_nojit_bank','z3fastmem_bank'):
             if k in s.sy: 
                 p=C.string_at(s.base+s.sy[k],0x80)
                 q=np.frombuffer(p,np.uint64)

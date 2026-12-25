@@ -141,6 +141,11 @@ h_idle:	movem.l	%d0-%d7/%a0-%a6,-(%sp)		| el bucle principal del juego no tiene 
 	movem.l	(%sp)+,%d0-%d7/%a0-%a6
 	move.w	FB+0x4731e,%d0			| suceso pendiente (Z para el salto que sigue)
 	rts
+	.globl	h_ptr24
+h_ptr24:and.l	#0xffffff,%d1
+	add.l	#FB,%d1
+	move.l	%d1,%a1
+	rts
 	.macro	CC f
 	movem.l	%d0-%d2/%a0-%a2,-(%sp)
 	jsr	\f

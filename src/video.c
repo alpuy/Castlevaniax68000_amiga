@@ -34,7 +34,7 @@ static u32 newpen(u16 c,u16 own){
     if(npen<254){ u32 p=++npen; powner[p]=own; setpen(p,c); pdirty[p]=7; return p; }
     overflow=1; return nearest(c,&(u32){0}); }
 static u32 getpen(u32 i){ if(!pen[i])pen[i]=newpen(palc[i],i); if(i<256){ if(i)lg[i]=pen[i]; } else ls[i-256]=pen[i]; return pen[i]; }
-static u32 getblend(u32 a,u32 b){ if(!b)b=0; u32 k=a<<8|b; if(blend[k])return blend[k]; u16 c=mix(pcol[a],b?pcol[b]:0); u32 d,p=nearest(c,&d); if(npen&&d<=(npen<120?5u:12u))return blend[k]=p;     /* una mezcla se conforma con un color casi igual */
+static u32 getblend(u32 a,u32 b){ if(!b)b=0; u32 k=a<<8|b; if(blend[k])return blend[k]; u16 c=mix(pcol[a],b?pcol[b]:0); u32 d,p=nearest(c,&d); if(npen&&d<=(npen<170?1u:npen<215?5u:12u))return blend[k]=p;     /* una mezcla se conforma con un color casi igual */
     p=newpen(c,0x200); if(powner[p]==0x200&&!overflow){pa[p]=a;pb[p]=b;} return blend[k]=p; }
 static void pal_update(void){
     static u16 last[512]; u32*a=(u32*)&VC(0),*b=(u32*)last; u32 ch=0; const u16*t0=tpal[sg[0].pal];
@@ -81,26 +81,33 @@ static void splane(u32 ymax){
 
 /* ---- texto: 4 planos -> puntos ---- */
 static u32 xp[256][2];
-static u8 tl[272] __attribute__((aligned(4)));
+static u8 tl[288] __attribute__((aligned(4)));
 static u32 textline(u32 y,u32 xo){              /* deja la linea en tl+(xo&7); 0 si esta vacia */
-    u8*p=P8(S_TV+(y&1023)*128),*q=p+0x40000; u32 cx=xo>>3&127,any=0; u32*d=(u32*)tl;
-    for(u32 i=0;i<33;i++,cx=(cx+1)&127,d+=2){ u32 a=p[cx],b=p[0x20000+cx],c=q[cx],e=q[0x20000+cx]; if(!(a|b|c|e)){ d[0]=d[1]=0; continue; } any=1;
-        d[0]=xp[a][0]|xp[b][0]<<1|xp[c][0]<<2|xp[e][0]<<3; d[1]=xp[a][1]|xp[b][1]<<1|xp[c][1]<<2|xp[e][1]<<3; }
+    const u8*p=P8(S_TV+(y&1023)*128); u32 cx=xo>>3&127,any=0; u32*d=(u32*)tl;
+    #define TB(k) { u32 a=A>>(24-k*8)&255,b=B>>(24-k*8)&255,c=C>>(24-k*8)&255,e=E>>(24-k*8)&255; d[k*2]=xp[a][0]|xp[b][0]<<1|xp[c][0]<<2|xp[e][0]<<3; d[k*2+1]=xp[a][1]|xp[b][1]<<1|xp[c][1]<<2|xp[e][1]<<3; }
+    for(u32 i=0;i<9;i++,cx=(cx+4)&127,d+=8){ u32 A,B,C,E;
+        if(cx<=124){ const u32*w=(const u32*)(p+cx); A=w[0];B=w[0x8000];C=w[0x10000];E=w[0x18000]; }
+        else { A=B=C=E=0; for(u32 k=0;k<4;k++){ const u8*w=p+((cx+k)&127); A=A<<8|w[0];B=B<<8|w[0x20000];C=C<<8|w[0x40000];E=E<<8|w[0x60000]; } }
+        if(!(A|B|C|E)){ for(u32 k=0;k<8;k++)d[k]=0; continue; } any=1; TB(0) TB(1) TB(2) TB(3) }
     return any; }
 
 /* ---- composicion de una linea ---- */
-static u8 line[256+8] __attribute__((aligned(4)));
 static void over(u8*d,const u8*s,const u8*l){ for(u32 i=0;i<256;i+=4){ u32 v=*(u32*)(s+i); if(!v)continue; u32 p; if((p=l[v>>24]))d[i]=p; if((p=l[v>>16&255]))d[i+1]=p; if((p=l[v>>8&255]))d[i+2]=p; if((p=l[v&255]))d[i+3]=p; } }
 static void gline(u8*d,const u16*g,u32 X,u32 m,u32 first){
     X&=511; u32 n=512-X; const u8*s=(const u8*)(g+X)+1; if(n>256)n=256; u32 r=256-n;
-    for(;;){ if(m==255){ if(first)while(n--){*d++=lg[*s];s+=2;} else while(n--){ u32 v=*s; s+=2; if(v)*d=lg[v]; d++; } }
-        else if(first)while(n--){*d++=lg[*s&15];s+=2;} else while(n--){ u32 v=*s&15; s+=2; if(v)*d=lg[v]; d++; }
+    for(;;){
+        if(first){ while(n&&(u32)d&3){ *d++=lg[*s&m]; s+=2; n--; }
+            const u32*q=(const u32*)(s-1); for(;n>=4;n-=4){ u32 a=*q++,b=*q++; *(u32*)d=(u32)lg[a>>16&m]<<24|(u32)lg[a&m]<<16|(u32)lg[b>>16&m]<<8|lg[b&m]; d+=4; }
+            s=(const u8*)q+1; while(n){ *d++=lg[*s&m]; s+=2; n--; } }
+        else { while(n&&!((u32)s&2)){ u32 v=*s&m; s+=2; if(v)*d=lg[v]; d++; n--; }
+            const u32*q=(const u32*)(s-1); u32 M=m<<16|m; for(;n>=2;n-=2,d+=2){ u32 a=*q++&M; if(a){ if(a>>16)d[0]=lg[a>>16]; if((a&=0xffff))d[1]=lg[a]; } }
+            s=(const u8*)q+1; if(n){ u32 v=*s&m; s+=2; if(v)*d=lg[v]; d++; } }
         if(!r)break; n=r;r=0; s=(const u8*)g+1; } }
 static u32 gorder(const struct seg*s,u32*pg){     /* paginas visibles, de delante a atras */
     u32 n=0; if(s->r0==0){ for(u32 k=0;k<4;k++)if(s->r2>>k&1)pg[n++]=s->r1>>(k*2)&3; } else if(s->r0==1)for(u32 k=0;k<4;k+=2)if(s->r2>>k&3)pg[n++]=(s->r1>>(k*2)&3)>>1; return n; }
 static inline const u16* gsrc(const struct seg*s,u32 pg,u32 y,u32*X){ u32 i=s->r0?pg*4:pg*2; *X=s->gx[i]; return P16(S_GV+pg*0x80000)+((y+s->gx[i+1])&511)*512; }
-static void composite(const struct seg*s,u32 y){
-    u32 pg[4],n=gorder(s,pg),m=s->r0?255:15,first=1; u8*d=line; u32 tr=(s->r2&0x1800)==0x1800&&n&&s->r2&3;
+static void composite(const struct seg*s,u32 y,u8*d){
+    u32 pg[4],n=gorder(s,pg),m=s->r0?255:15,first=1; u32 tr=(s->r2&0x1800)==0x1800&&n&&s->r2&3;
     u32 ps=s->r1>>12&3,pt=s->r1>>10&3,pq=s->r1>>8&3,tx=s->r2&0x20?textline(y+s->ty,s->tx):0; const u8*t=tl+(s->tx&7);
     if(pq>2)n=0,tr=0;
     if(tr&&s->r0==0&&!(s->r2&1))tr=0;
@@ -156,18 +163,30 @@ void video_init(void){
 static u8 ck[256*8] __attribute__((aligned(4)));
 #include "nativo.c"
 static void rowline(const struct seg*s,u32 y){
-    composite(s,y);
-    { u32*p=(u32*)line,bad=0; for(u32 k=0;k<64;k++){ u32 v=~*p++; if((v-0x01010101)&~v&0x80808080){bad=1;break;} } if(bad){ fixline(s,y); composite(s,y); } }
-    u32*d=(u32*)(ck+(y&7)*256),*p=(u32*)line; for(u32 k=0;k<16;k++){*d++=*p++;*d++=*p++;*d++=*p++;*d++=*p++;} }
+    u8*d=ck+(y&7)*256; composite(s,y,d);
+    { u32*p=(u32*)d,bad=0; for(u32 k=0;k<64;k++){ u32 v=~*p++; if((v-0x01010101)&~v&0x80808080){bad=1;break;} } if(bad){ fixline(s,y); composite(s,y,d); } } }
+/* copia en puntos de lo que tiene cada imagen: solo se convierte lo que cambia, en trozos de 32 x 8 */
+#define VIST(i) P8(MEMFIN-0x30000+(i)*0x10000)
+static s8 vist[3];
+static u32 cambia(u32*a,u32*b){                 /* compara y copia un trozo */
+    for(u32 r=0;r<8;r++,a+=56,b+=56)for(u32 k=0;k<8;k++)if(*a++!=*b++){ a-=k+1;b-=k+1; for(;r<8;r++,a+=56,b+=56)for(k=0;k<8;k++)*b++=*a++; return 1; }
+    return 0; }
+static void ochol(u32 y0){                      /* ocho lineas de ck a la imagen */
+    u8*o=y0<32?HUD(back)+y0*640+4:PIC(back)+(16+y0-32)*640+4; u32*v=(u32*)(VIST(back)+y0*256);
+    if(!vist[back]){ c2p_rows(ck,o,8); for(u32 i=0;i<512;i++)v[i]=((u32*)ck)[i]; return; }
+    for(u32 c=0;c<8;){ u32 n=0; while(c+n<8&&cambia((u32*)ck+(c+n)*8,v+(c+n)*8))n++; if(n)c2p_blk(ck+c*32,o+c*4,8,n,256-n*32); c+=n+1; } }
 static s32 curpal;
 static void segpal(const struct seg*s,u32 y){    /* colores de texto que cambian en la linea y: al copper */
     if(s->pal==curpal)return; u16*a=tpal[curpal],*b=tpal[s->pal]; u32 w=0; curpal=s->pal;
     for(u32 k=0;k<16;k++)if(a[k]!=b[k]){ ls[k]=b[k]?pen[256+k]?pen[256+k]:255:0; if(b[k]&&!pen[256+k])getpen(256+k); if(pen[256+k]){ if(!w)copwait(y),w=1; copcol(pen[256+k],b[k]); } } }
 static void copend(void){
+    /* la imagen puede verse varios cuadros: bajo la ultima linea vuelven los colores de la primera franja */
+    if(curpal!=(s32)sg[0].pal){ const u16*x=tpal[curpal],*y=tpal[sg[0].pal]; copwait(257); for(u32 k=0;k<16;k++)if(x[k]!=y[k]&&pen[256+k])copcol(pen[256+k],y[k]); }
     *cp++=0xffff;*cp++=0xfffe;
     /* colores que cambian: van con esta imagen. Los que parte el copper vuelven a su valor de arriba */
     u32 n=0; const u16*t0=tpal[sg[0].pal];
-    if(ntp>1)for(u32 k=0;k<16;k++)if(pen[256+k])pdirty[pen[256+k]]|=1;
+    static u32 partido; if(ntp>1||partido)for(u32 k=0;k<16;k++)if(pen[256+k])pdirty[pen[256+k]]|=1;
+    partido=ntp>1;
     for(u32 p=1;p<=npen;p++)if(pdirty[p]){ pdirty[p]=0; pch[back][n].p=p; u16 c=pcol[p]; if(powner[p]>=256&&powner[p]<272)c=t0[powner[p]-256]; rgb(c,&pch[back][n].hi,&pch[back][n].lo); n++; }
     npch[back]=n; }
 static void segcols(void){ copbegin(back); cwrap=0; curpal=sg[0].pal; for(u32 i=1;i<nsg;i++)segpal(&sg[i],sg[i].y); copend(); }
@@ -177,12 +196,15 @@ void render(void){
     while(bq_run);
     while(ready>=0);
     back=0; while(back==front)back++;
-    pal_update(); if(native())return;
+    pal_update(); if(GVAR(BSS0+0xca4)==9)vist[back]=0;      /* el motor nativo puede dejarla a medias */
+    { const u16*b=tpal[sg[0].pal]; for(u32 k=0;k<16;k++)ls[k]=b[k]?pen[256+k]?pen[256+k]:255:0; }     /* el cuadro anterior pudo acabar con la paleta de otra franja */
+    if(native())return;
     e1ok=0; for(u32 i=0;i<PROWS*PCOLS;i++)((u32*)sig[back])[i]=0; for(u32 i=0;i<4;i++)hsig[back][i]=0;
     splane(256); vx=32; vy=16; copbegin(back); cwrap=0; curpal=sg[0].pal;
     u32 i=0; const struct seg*s=sg;
     for(u32 y=0;y<256;y++){
         while(i+1<nsg&&sg[i+1].y<=y){ i++; s=&sg[i]; segpal(s,y); }
         rowline(s,y);
-        if((y&7)==7)c2p_rows(ck,y<32?HUD(back)+(y-7)*640+4:PIC(back)+(16+y-7-32)*640+4,8); }
+        if((y&7)==7)ochol(y-7); }
+    vist[back]=1;
     copend(); ready=back; }

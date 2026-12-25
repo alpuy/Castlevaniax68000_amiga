@@ -14,7 +14,7 @@ for sec in map(int,sys.argv[2:]):
         a.step(5);c=G(0xcaa);est.add((G(0xca4),G(0xd06)));q=q+1 if c==u else 0;u=c
         if a.crash():ok='CHOQUE '+a.crash();break
         if q>60:ok='PARADO pc %x sr %x'%(a.reg(16)-BASE,a.reg(17));break
-    a.want=True;a.step(6)
+    a.want=True;a.run()
     if a.frame is not None:Image.fromarray(a.frame).save(B+'/a%02d.png'%sec)
     print('fase',sec,ok,'t',t*5//50,'estados',sorted(est),'cam',G(0xaa4),G(0xaa8),'perdidos',a.l_('behind'),flush=True)
     a.l.retro_unload_game() if 0 else None
